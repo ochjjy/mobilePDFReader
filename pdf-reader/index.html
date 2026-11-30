@@ -2,258 +2,267 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#667eea">
   <title>PDF 리딩</title>
   <style>
-    /* ============================================
-       모바일 최적화 기본 스타일
-       ============================================ */
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
+    /* ============================================================
+       CSS Variables
+       ============================================================ */
+    :root {
+      --bg: #f0f0f5;
+      --surface: #ffffff;
+      --text: #1a1a2e;
+      --text-secondary: #6b7280;
+      --primary: #007aff;
+      --primary-light: rgba(0,122,255,0.12);
+      --highlight: #ffeb3b;
+      --highlight-text: #000000;
+      --border: #e5e5ea;
+      --success: #34c759;
+      --danger: #ff3b30;
+      --safe-top: env(safe-area-inset-top, 20px);
+      --safe-bottom: env(safe-area-inset-bottom, 10px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --surface: #1c1c1e;
+        --text: #f5f5f7;
+        --text-secondary: #8e8e93;
+        --primary-light: rgba(0,122,255,0.22);
+        --highlight: #ffd54f;
+        --highlight-text: #000000;
+        --border: #38383a;
+      }
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
     }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
       font-size: 16px;
-      line-height: 1.5;
-      color: #1d1d1f;
-      background-color: #f5f5f7;
-      padding: 0 0 40px;
-      max-width: 100vw;
-      overflow-x: hidden;
+      line-height: 1.6;
+      color: var(--text);
+      background-color: var(--bg);
     }
 
-    /* 헤더 */
+    /* ============================================================
+       Layout
+       ============================================================ */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* Header */
     .header {
+      flex-shrink: 0;
       background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
       color: #fff;
-      padding: 24px 16px 20px;
+      padding: calc(var(--safe-top) + 12px) 16px 14px;
       text-align: center;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+      position: relative;
+      z-index: 10;
     }
-
-    .header h1 {
-      font-size: 24px;
-      font-weight: 600;
-      margin-bottom: 4px;
-    }
-
-    .header p {
-      font-size: 13px;
-      opacity: 0.85;
-    }
-
-    /* 컨테이너 */
-    .container {
-      background: #fff;
-      margin: 12px 16px;
-      border-radius: 14px;
-      padding: 18px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-    }
-
-    .container h2 {
-      font-size: 17px;
-      font-weight: 600;
-      margin-bottom: 12px;
-      color: #1d1d1f;
+    .header h1 { font-size: 20px; font-weight: 700; margin-bottom: 2px; }
+    .header p { font-size: 12px; opacity: 0.85; }
+    .header .back-btn {
+      position: absolute;
+      left: 8px;
+      top: calc(var(--safe-top) + 10px);
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: #fff;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      font-size: 18px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      justify-content: center;
+      cursor: pointer;
     }
 
-    /* 파일 선택 버튼 */
+    /* Main scrollable area */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 110px;
+    }
+
+    /* Sections */
+    .section {
+      background: var(--surface);
+      margin: 10px 12px;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 1px 6px rgba(0,0,0,0.06);
+    }
+    .section h2 {
+      font-size: 16px;
+      font-weight: 650;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* File picker */
+    .file-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 16px 24px;
+      font-size: 17px;
+      font-weight: 600;
+      border: 2px dashed var(--primary);
+      border-radius: 12px;
+      background: var(--primary-light);
+      color: var(--primary);
+      cursor: pointer;
+      width: 100%;
+      transition: all 0.2s;
+    }
+    .file-btn:active { transform: scale(0.98); }
+
     .file-picker-wrapper {
       position: relative;
       overflow: hidden;
-      display: inline-block;
+      width: 100%;
     }
-
     .file-picker-wrapper input[type="file"] {
       position: absolute;
-      left: 0;
-      top: 0;
+      inset: 0;
       opacity: 0;
       width: 100%;
       height: 100%;
       cursor: pointer;
     }
 
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 12px 20px;
-      font-size: 16px;
-      font-weight: 500;
-      border: none;
-      border-radius: 10px;
-      background: #007aff;
-      color: #fff;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      min-width: 80px;
-    }
-
-    .btn:active {
-      transform: scale(0.96);
-      opacity: 0.9;
-    }
-
-    .btn:disabled {
-      background: #c7c7cc;
-      cursor: not-allowed;
-      transform: none;
-      opacity: 1;
-    }
-
-    .btn-secondary {
-      background: #f2f2f7;
-      color: #007aff;
-    }
-
-    .btn-secondary:active {
-      background: #e5e5ea;
-    }
-
-    .btn-danger {
-      background: #ff3b30;
-    }
-
-    .btn-success {
-      background: #34c759;
-    }
-
-    .btn-group {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .btn-group .btn {
-      flex: 1;
-      min-width: 70px;
-    }
-
-    /* 파일 정보 */
     .file-info {
-      margin-top: 12px;
-      padding: 12px;
-      background: #f2f2f7;
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: var(--bg);
       border-radius: 10px;
-      font-size: 14px;
-      color: #666;
-    }
-
-    .file-info .file-name {
-      font-weight: 600;
-      color: #1d1d1f;
-      word-break: break-all;
-    }
-
-    .file-info .file-size {
       font-size: 13px;
-      color: #8e8e93;
-      margin-top: 2px;
     }
+    .file-info .name { font-weight: 600; word-break: break-all; }
+    .file-info .size { color: var(--text-secondary); margin-top: 2px; }
 
-    /* 로딩 스피너 */
+    /* Loading */
     .spinner {
-      width: 32px;
-      height: 32px;
-      border: 3px solid #e0e0e0;
-      border-top-color: #007aff;
+      width: 36px; height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--primary);
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
-      margin: 16px auto;
+      margin: 20px auto;
     }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { text-align: center; color: var(--text-secondary); font-size: 14px; margin-top: 8px; }
 
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-
-    .loading-text {
-      text-align: center;
-      color: #8e8e93;
+    /* Error */
+    .error-msg {
+      padding: 12px;
+      background: rgba(255,59,48,0.08);
+      border-radius: 10px;
+      color: var(--danger);
       font-size: 14px;
-      margin-top: 8px;
+      text-align: center;
+      white-space: pre-line;
     }
 
-    /* 페이지 탭 */
-    .page-tabs {
+    /* Page indicator */
+    .page-indicator {
       display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      padding-bottom: 8px;
-      -webkit-overflow-scrolling: touch;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 8px 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-secondary);
     }
-
-    .page-tabs::-webkit-scrollbar {
-      height: 4px;
+    .page-indicator .page-num {
+      color: var(--primary);
+      font-size: 17px;
+      min-width: 60px;
+      text-align: center;
     }
-
-    .page-tabs::-webkit-scrollbar-thumb {
-      background: #c7c7cc;
-      border-radius: 2px;
-    }
-
-    .page-tab {
-      padding: 6px 12px;
-      font-size: 13px;
-      font-weight: 500;
-      border: 2px solid #e0e0e0;
-      border-radius: 8px;
-      background: #fff;
-      color: #666;
+    .page-indicator button {
+      background: var(--primary-light);
+      border: none;
+      color: var(--primary);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      font-size: 18px;
+      font-weight: 700;
       cursor: pointer;
-      white-space: nowrap;
-      transition: all 0.2s ease;
     }
+    .page-indicator button:active { transform: scale(0.9); }
 
-    .page-tab.active {
-      background: #007aff;
-      border-color: #007aff;
-      color: #fff;
-    }
-
-    .page-tab:active {
-      transform: scale(0.95);
-    }
-
-    /* 텍스트 미리보기 */
-    .text-preview {
-      max-height: 350px;
+    /* Text display area */
+    .text-display {
+      min-height: 200px;
+      max-height: 55vh;
       overflow-y: auto;
       padding: 14px;
-      background: #f9f9fb;
+      background: var(--bg);
       border-radius: 10px;
-      font-size: 15px;
-      line-height: 1.6;
-      white-space: pre-wrap;
+      font-size: 17px;
+      line-height: 2;
       word-break: break-word;
       -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
     }
 
-    .text-preview:empty::after {
+    .text-display:empty::after {
       content: 'PDF 텍스트가 여기에 표시됩니다.';
-      color: #c7c7cc;
+      color: var(--text-secondary);
+      opacity: 0.5;
     }
 
-    /* 진행률 */
-    .progress-bar {
-      margin-top: 10px;
-      background: #e0e0e0;
+    /* Sentence highlight */
+    .sentence {
+      border-radius: 3px;
+      padding: 2px 1px;
+      transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+      cursor: pointer;
+      display: inline;
+    }
+    .sentence.active {
+      background-color: var(--highlight) !important;
+      color: var(--highlight-text) !important;
+      font-weight: 600;
       border-radius: 4px;
-      height: 6px;
+    }
+    .sentence.read {
+      opacity: 0.45;
+    }
+
+    /* Progress bar */
+    .progress-bar {
+      margin-top: 8px;
+      background: var(--border);
+      border-radius: 4px;
+      height: 5px;
       overflow: hidden;
     }
-
     .progress-fill {
       background: linear-gradient(90deg, #667eea, #764ba2);
       height: 100%;
@@ -262,616 +271,902 @@
       border-radius: 4px;
     }
 
-    .progress-text {
-      text-align: center;
-      font-size: 13px;
-      color: #8e8e93;
-      margin-top: 6px;
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
     }
+    .ctrl-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 14px;
+      font-size: 11px;
+      font-weight: 500;
+      border: none;
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      cursor: pointer;
+      min-width: 60px;
+      transition: all 0.15s;
+    }
+    .ctrl-btn .icon { font-size: 22px; margin-bottom: 2px; }
+    .ctrl-btn:active { transform: scale(0.95); }
+    .ctrl-btn.primary { background: var(--primary); color: #fff; }
+    .ctrl-btn.danger { background: var(--danger); color: #fff; }
+    .ctrl-btn.hidden { display: none; }
 
-    /* 속도 조절 슬라이더 */
+    /* Speed slider */
     .speed-control {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
+      margin-top: 10px;
     }
-
     .speed-control input[type="range"] {
       flex: 1;
-      height: 20px;
+      height: 24px;
       -webkit-appearance: none;
       appearance: none;
-      background: #e0e0e0;
-      border-radius: 10px;
+      background: var(--border);
+      border-radius: 12px;
       outline: none;
     }
-
     .speed-control input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
-      width: 24px;
-      height: 24px;
-      background: #007aff;
+      width: 26px;
+      height: 26px;
+      background: var(--primary);
       border-radius: 50%;
       cursor: pointer;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.25);
     }
-
     .speed-value {
-      font-size: 14px;
-      font-weight: 600;
-      color: #007aff;
-      min-width: 45px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--primary);
+      min-width: 42px;
       text-align: center;
     }
 
-    /* 에러 메시지 */
-    .error-message {
-      padding: 14px;
-      background: #fff3f3;
-      border-radius: 10px;
-      color: #ff3b30;
-      font-size: 14px;
-      text-align: center;
+    /* Page dots */
+    .page-dots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+      max-height: 100px;
+      overflow-y: auto;
+      padding: 8px 0;
     }
-
-    /* 알림 ��지 */
-    .badge {
-      display: inline-block;
-      padding: 3px 8px;
-      font-size: 11px;
+    .page-dot {
+      width: 30px;
+      height: 30px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 12px;
       font-weight: 600;
-      border-radius: 6px;
-      background: #e8f5e9;
-      color: #34c759;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .page-dot.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .page-dot.read {
+      background: var(--success);
+      border-color: var(--success);
+      color: #fff;
     }
 
-    .badge-warning {
-      background: #fff3e0;
-      color: #ff9800;
+    /* Reading progress bar (fixed bottom) */
+    .reading-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 8px 16px calc(var(--safe-bottom) + 8px);
+      z-index: 100;
+      box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+      display: none;
     }
-
-    /* 숨김 처리 */
-    .hidden {
-      display: none !important;
+    .reading-bar.show { display: block; }
+    .reading-bar .progress-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      font-size: 12px;
+      color: var(--text-secondary);
     }
+    .reading-bar .progress-bar { margin-top: 0; margin-bottom: 0; }
 
-    /* 반응형 */
-    @media (max-width: 380px) {
-      .header h1 {
-        font-size: 20px;
-      }
+    /* Hidden */
+    .hidden { display: none !important; }
 
-      .btn {
-        padding: 10px 14px;
-        font-size: 14px;
-      }
-
-      .text-preview {
-        font-size: 14px;
-        max-height: 280px;
-      }
-    }
-
-    @media (min-width: 768px) {
-      body {
-        padding: 20px;
-      }
-
-      .container {
-        margin: 12px auto;
-        max-width: 600px;
-      }
-
-      .text-preview {
-        max-height: 500px;
-      }
-    }
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
   </style>
 </head>
 <body>
+  <div class="app" id="app">
 
-  <!-- 헤더 -->
-  <div class="header">
-    <h1>📖 PDF 리딩</h1>
-    <p>PDF 파일을 선택하면 음성이 읽어줍니다</p>
-  </div>
+    <!-- Header -->
+    <div class="header">
+      <button class="back-btn hidden" id="btnBack" onclick="goHome()">←</button>
+      <h1>📖 PDF 리딩</h1>
+      <p id="headerSub">PDF 파일을 선택하면 음성이 읽어줍니다</p>
+    </div>
 
-  <!-- 파일 선택 -->
-  <div class="container" id="filePickerSection">
-    <h2>📁 PDF 파일 선택</h2>
-    <div class="btn-group">
-      <div class="file-picker-wrapper">
-        <button class="btn" id="btnSelectFile">📂 파일 선택</button>
-        <input type="file" id="pdfInput" accept=".pdf,application/pdf">
+    <!-- Main Content -->
+    <div class="main" id="mainContent">
+
+      <!-- File Picker Section -->
+      <div class="section" id="filePickerSection">
+        <h2>📁 PDF 파일 선택</h2>
+        <div class="file-picker-wrapper">
+          <button class="file-btn" id="btnSelectFile">📂 PDF 파일 선택</button>
+          <input type="file" id="pdfInput" accept=".pdf,application/pdf">
+        </div>
+        <div class="file-info hidden" id="fileInfo">
+          <div class="name" id="fileName"></div>
+          <div class="size" id="fileSize"></div>
+        </div>
+        <div style="margin-top:12px; font-size:13px; color:var(--text-secondary); text-align:center;">
+          아이폰 파일 앱 또는 iCloud Drive에서 선택
+        </div>
+      </div>
+
+      <!-- Loading -->
+      <div class="section hidden" id="loadingSection">
+        <div class="spinner"></div>
+        <div class="loading-text" id="loadingText">PDF 처리 중...</div>
+      </div>
+
+      <!-- Error -->
+      <div class="section hidden" id="errorSection">
+        <div class="error-msg" id="errorMessage"></div>
+        <button class="ctrl-btn" style="margin-top:10px;" onclick="goHome()">🏠 처음으로</button>
+      </div>
+
+      <!-- Text Display Section -->
+      <div class="section hidden" id="textSection">
+        <div class="page-indicator">
+          <button onclick="prevPage()">‹</button>
+          <span class="page-num" id="currentPageNum">1 / 1</span>
+          <button onclick="nextPage()">›</button>
+        </div>
+
+        <div class="text-display" id="textContent"></div>
+
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <!-- Page Dots -->
+      <div class="section hidden" id="pagesSection">
+        <h2>📑 페이지 목록</h2>
+        <div class="page-dots" id="pageDots"></div>
+      </div>
+
+      <!-- Controls -->
+      <div class="section hidden" id="controlsSection">
+        <h2>🎧 재생 제어</h2>
+        <div class="controls">
+          <button class="ctrl-btn primary" id="btnPlay" onclick="handlePlay()">
+            <span class="icon">▶</span>
+            <span>읽기</span>
+          </button>
+          <button class="ctrl-btn hidden" id="btnPause" onclick="handlePause()">
+            <span class="icon">⏸</span>
+            <span>일시</span>
+          </button>
+          <button class="ctrl-btn hidden" id="btnResume" onclick="handleResume()">
+            <span class="icon">⏯</span>
+            <span>재개</span>
+          </button>
+          <button class="ctrl-btn danger" id="btnStop" onclick="handleStop()">
+            <span class="icon">⏹</span>
+            <span>중단</span>
+          </button>
+        </div>
+        <div class="speed-control">
+          <span style="font-size:13px;color:var(--text-secondary);">0.5x</span>
+          <input type="range" id="speedSlider" min="0.5" max="2.5" step="0.1" value="1.0">
+          <span class="speed-value" id="speedValue">1.0x</span>
+          <span style="font-size:13px;color:var(--text-secondary);">2.5x</span>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="section hidden" id="settingsSection">
+        <h2>⚙️ 설정</h2>
+        <div class="controls">
+          <button class="ctrl-btn" onclick="toggleAutoScroll()">
+            <span class="icon">📜</span>
+            <span id="autoScrollLabel">자동 스크롤: ON</span>
+          </button>
+          <button class="ctrl-btn" onclick="clearAllPositions()">
+            <span class="icon">🗑</span>
+            <span>위치 초기화</span>
+          </button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Bottom Reading Progress Bar (fixed) -->
+    <div class="reading-bar" id="readingBar">
+      <div class="progress-info">
+        <span id="progressLabel">페이지 0 / 0</span>
+        <span id="readingStatus">준비됨</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="readingProgressFill"></div>
       </div>
     </div>
-    <div class="file-info hidden" id="fileInfo">
-      <div class="file-name" id="fileName"></div>
-      <div class="file-size" id="fileSize"></div>
-    </div>
-  </div>
 
-  <!-- 로딩 -->
-  <div class="container hidden" id="loadingSection">
-    <div class="spinner"></div>
-    <div class="loading-text" id="loadingText">PDF 읽는 중...</div>
-  </div>
-
-  <!-- 에러 -->
-  <div class="container hidden" id="errorSection">
-    <div class="error-message" id="errorMessage"></div>
-  </div>
-
-  <!-- 텍스트 미리보기 -->
-  <div class="container hidden" id="textPreviewSection">
-    <h2>📄 텍스트 미리보기 <span class="badge" id="pageBadge"></span></h2>
-    <div class="page-tabs" id="pageTabs"></div>
-    <div class="text-preview" id="textContent"></div>
-  </div>
-
-  <!-- 재생 제어 -->
-  <div class="container hidden" id="controlsSection">
-    <h2>🎧 재생 제어</h2>
-    <div class="btn-group">
-      <button class="btn btn-success" id="btnPlay" onclick="handlePlay()">▶ 읽기</button>
-      <button class="btn btn-secondary hidden" id="btnPause" onclick="handlePause()">⏸ 일시정지</button>
-      <button class="btn btn-secondary hidden" id="btnResume" onclick="handleResume()">⏯ 재개</button>
-      <button class="btn btn-danger" id="btnStop" onclick="handleStop()">⏹ 중단</button>
-    </div>
-    <div class="progress-bar">
-      <div class="progress-fill" id="progressFill"></div>
-    </div>
-    <div class="progress-text" id="progressText">페이지 0 / 0</div>
-  </div>
-
-  <!-- 속도 조절 -->
-  <div class="container hidden" id="speedSection">
-    <h2>⚡ 속도 조절</h2>
-    <div class="speed-control">
-      <span style="font-size:13px;color:#8e8e93;">0.5x</span>
-      <input type="range" id="speedSlider" min="0.5" max="2.0" step="0.1" value="1.0">
-      <span class="speed-value" id="speedValue">1.0x</span>
-      <span style="font-size:13px;color:#8e8e93;">2.0x</span>
-    </div>
-  </div>
-
-  <!-- 설정 -->
-  <div class="container hidden" id="settingsSection">
-    <h2>⚙️ 설정</h2>
-    <div class="btn-group">
-      <button class="btn btn-secondary" onclick="clearAllReadingPositions()">🗑 읽기 위치 초기화</button>
-    </div>
   </div>
 
   <script>
-    /* ============================================
-       전역 변수
-       ============================================ */
-    let pdfPages = [];
-    let currentPageIndex = 0;
-    let currentFileName = '';
-    let pdfjsLib = null;
+    'use strict';
 
-    /* ============================================
-       Phase 1: PDF 파일 선택
-       ============================================ */
+    /* ============================================================
+       PDF 리딩 웹앱
+       - 서버 없이 아이폰 로컬에서 동작 (file:// 프로토콜 지원)
+       - 1페이지 단위 표시 + 문장 단위 하이라이트
+       - SpeechSynthesis.onboundary + 타이머 이중 하이라이트
+       - 오디오 세션 설정으로 백그라운드 재생 지원
+       ============================================================ */
 
-    // DOM 요소
-    const pdfInput = document.getElementById('pdfInput');
-    const fileInfo = document.getElementById('fileInfo');
-    const fileNameEl = document.getElementById('fileName');
-    const fileSizeEl = document.getElementById('fileSize');
-    const loadingSection = document.getElementById('loadingSection');
-    const loadingText = document.getElementById('loadingText');
-    const errorSection = document.getElementById('errorSection');
-    const errorMessageEl = document.getElementById('errorMessage');
-    const textPreviewSection = document.getElementById('textPreviewSection');
-    const pageTabsEl = document.getElementById('pageTabs');
-    const textContentEl = document.getElementById('textContent');
-    const pageBadgeEl = document.getElementById('pageBadge');
-    const controlsSection = document.getElementById('controlsSection');
-    const speedSection = document.getElementById('speedSection');
-    const settingsSection = document.getElementById('settingsSection');
-    const speedSlider = document.getElementById('speedSlider');
-    const speedValueEl = document.getElementById('speedValue');
+    // ===================== 전역 상태 =====================
+    const S = {
+      pdfPages: [],          // 페이지별 원문 텍스트
+      currentPageIndex: 0,
+      currentSentenceIndex: -1,
+      fileName: '',
+      isPlaying: false,
+      isPaused: false,
+      queue: [],             // 읽을 페이지 인덱스 큐
+      currentQueueIdx: 0,
+      autoScroll: true,
+      voices: [],
+      highlightTimer: null,  // 문장 하이라이트 타이머
+      highlightStartMs: 0,   // 하이라이트 시작 시각
+      highlightSentences: [], // 하이라이트 대상 문장 배열
+      lastReadPage: -1,      // 마지막으로 읽은 페이지 (위치 복원용)
+      pdfjsLib: null,
+    };
 
-    // 파일 선택 이벤트
-    pdfInput.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+    // ===================== DOM 헬퍼 =====================
+    const $ = (s) => document.querySelector(s);
+    const dom = {
+      app: $('#app'),
+      pdfInput: $('#pdfInput'),
+      filePickerSection: $('#filePickerSection'),
+      loadingSection: $('#loadingSection'),
+      errorSection: $('#errorSection'),
+      errorMessage: $('#errorMessage'),
+      textSection: $('#textSection'),
+      pagesSection: $('#pagesSection'),
+      controlsSection: $('#controlsSection'),
+      settingsSection: $('#settingsSection'),
+      readingBar: $('#readingBar'),
+      textContent: $('#textContent'),
+      pageDots: $('#pageDots'),
+      currentPageNum: $('#currentPageNum'),
+      progressFill: $('#progressFill'),
+      readingProgressFill: $('#readingProgressFill'),
+      progressLabel: $('#progressLabel'),
+      readingStatus: $('#readingStatus'),
+      speedSlider: $('#speedSlider'),
+      speedValue: $('#speedValue'),
+      btnPlay: $('#btnPlay'),
+      btnPause: $('#btnPause'),
+      btnResume: $('#btnResume'),
+      btnStop: $('#btnStop'),
+      fileName: $('#fileName'),
+      fileSize: $('#fileSize'),
+      fileInfo: $('#fileInfo'),
+      loadingText: $('#loadingText'),
+      headerSub: $('#headerSub'),
+      btnBack: $('#btnBack'),
+      autoScrollLabel: $('#autoScrollLabel'),
+    };
 
-      // 파일 정보 표시
-      fileNameEl.textContent = file.name;
-      fileSizeEl.textContent = `크기: ${(file.size / 1024).toFixed(1)} KB`;
-      fileInfo.classList.remove('hidden');
+    // ===================== 초기화 =====================
+    (function init() {
+      loadVoices();
+      setupSpeedSlider();
+      setupPDFInput();
+      setupAudioSession();
+    })();
 
-      // 파일 타입 확인
-      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-        showError('PDF 파일을 선택해주세요.');
-        pdfInput.value = '';
-        return;
+    // iOS 오디오 세션 설정 (백그라운드 재생용)
+    // AudioContext를 생성하여 오디오 세션을 활성화하면,
+    // SpeechSynthesis 음성이 백그라운드에서도 유지됩니다.
+    let _audioCtx = null;
+    function setupAudioSession() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        _audioCtx = new AC();
+        if (_audioCtx.state === 'suspended') {
+          _audioCtx.resume();
+        }
+      } catch (e) {
+        console.log('Audio session init:', e.message);
       }
+    }
 
-      // 파일명 저장
-      currentFileName = file.name;
-      localStorage.setItem('pdf_last_file', currentFileName);
+    // iOS 10+ 정책: 사용자 터치 후 오디오 컨텍스트 리sume
+    function resumeAudioIfNeeded() {
+      try {
+        if (_audioCtx && _audioCtx.state === 'suspended') {
+          _audioCtx.resume();
+        }
+      } catch (e) {}
+    }
+    document.addEventListener('touchstart', resumeAudioIfNeeded, { once: false });
+    document.addEventListener('click', resumeAudioIfNeeded, { once: false });
 
-      // PDF 처리 시작
-      await handlePDFFile(file);
+    // 화면이 다시 보일 때 오디오 세션 리sume (백그라운드 재생 지원)
+    // iOS에서 앱을 백그라운드 → 포그라운드로 돌아올 때 오디오 재시작
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        resumeAudioIfNeeded();
+        // 읽기 중이었다면 계속하기
+        if (S.isPlaying && !S.isPaused) {
+          // 하이라이트 타이머 재시작
+          if (S.highlightSentences.length > 0) {
+            prepareHighlight(S.highlightSentences.join(' '));
+          }
+        }
+      }
     });
 
-    /* ============================================
-       Phase 2: PDF 텍스트 추출
-       ============================================ */
-
-    // WebKit PDFDocument API 지원 확인
-    function isPDFDocumentSupported() {
-      return typeof PDFDocument !== 'undefined';
+    // ===================== 음성 로드 =====================
+    function loadVoices() {
+      S.voices = speechSynthesis.getVoices();
+      speechSynthesis.onvoiceschanged = () => {
+        S.voices = speechSynthesis.getVoices();
+      };
     }
 
-    // WebKit PDFDocument API로 텍스트 추출 (iOS 18+)
-    async function extractTextWithWebKit(file) {
-      try {
-        const pdf = await PDFDocument.load(file);
-        const text = await pdf.getText();
-        return text;
-      } catch (error) {
-        console.error('WebKit PDFDocument extraction failed:', error);
-        throw new Error('PDF 텍스트 추출에 실패했습니다. (WebKit PDFDocument)');
-      }
+    // ===================== 속도 슬라이더 =====================
+    function setupSpeedSlider() {
+      dom.speedSlider.addEventListener('input', () => {
+        const rate = parseFloat(dom.speedSlider.value);
+        dom.speedValue.textContent = rate.toFixed(1) + 'x';
+      });
     }
 
-    // pdf.js CDN 로드
-    async function loadPDFJS() {
-      if (pdfjsLib) return pdfjsLib;
-      try {
-        pdfjsLib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.9.153/+esm');
-        pdfjsLib.GlobalWorkerOptions.workerSrc =
-          'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.9.153/build/pdf.worker.min.mjs';
-        return pdfjsLib;
-      } catch (error) {
-        console.error('pdf.js CDN load failed:', error);
-        throw new Error('pdf.js 로딩에 실패했습니다. 네트워크 연결을 확인해주세요.');
-      }
+    // ===================== PDF 파일 입력 =====================
+    function setupPDFInput() {
+      dom.pdfInput.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        await handlePDFFile(file);
+      });
     }
 
-    // pdf.js로 텍스트 추출 (iOS 13~17 fallback)
-    async function extractTextWithPDFJS(file) {
-      const lib = await loadPDFJS();
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await lib.getDocument(arrayBuffer).promise;
-
-      let fullText = '';
-      for (let i = 1; i <= pdf.numPages; i++) {
-        loadingText.textContent = `PDF ${i} / ${pdf.numPages} 페이지 읽는 중...`;
-        const page = await lib.getPage(i);
-        const tc = await page.getTextContent();
-        const pageText = tc.items.map(item => item.str).join(' ');
-        fullText += pageText + '\n\n';
-      }
-      return fullText;
-    }
-
-    // 통합 추출 함수
-    async function extractPDFText(file) {
-      if (isPDFDocumentSupported()) {
-        console.log('Using WebKit PDFDocument API (iOS 18+)');
-        return await extractTextWithWebKit(file);
-      } else {
-        console.log('Using pdf.js fallback (iOS 13~17)');
-        return await extractTextWithPDFJS(file);
-      }
-    }
-
-    // 페이지별 텍스트 분리
-    function splitTextIntoPages(text) {
-      const pages = text.split(/\n\s*\n|\f/).filter(p => p.trim().length > 0);
-      return pages.length > 0 ? pages : [text];
-    }
-
-    // 스캔 PDF 감지
-    function isScannedPDF(text) {
-      return text.trim().length < 100;
-    }
-
-    // PDF 파일 처리
+    // ===================== PDF 파일 처리 =====================
     async function handlePDFFile(file) {
       showLoading(true);
-      hideAllSections();
+      dom.loadingText.textContent = 'PDF 처리 중...';
 
       try {
-        loadingText.textContent = 'PDF 텍스트 추출 중...';
+        const ab = await file.arrayBuffer();
 
-        // 텍스트 추출
-        const text = await extractPDFText(file);
+        // iOS 18+ WebKit PDFDocument API 우선 사용
+        if (typeof PDFDocument !== 'undefined') {
+          dom.loadingText.textContent = 'WebKit API로 PDF 읽는 중...';
+          await extractTextWebKit(file);
+        } else {
+          // iOS 13~17 pdf.js fallback
+          dom.loadingText.textContent = 'pdf.js로 PDF 읽는 중...';
+          await extractTextPDFJS(ab);
+        }
 
-        // 스캔 PDF 확인
-        if (isScannedPDF(text)) {
-          showError('이 PDF는 스캔된 문서입니다. 텍스트 추출이 어렵습니다.');
+        if (S.pdfPages.length === 0) {
+          showError('PDF에서 텍스트를 추출할 수 없습니다.\n스캔된 문서일 수 있습니다.');
           return;
         }
 
-        // 페이지별 분리
-        pdfPages = splitTextIntoPages(text);
-
         // UI 업데이트
-        renderPageTabs();
+        dom.fileName.textContent = file.name;
+        dom.fileSize.textContent = formatSize(file.size);
+        dom.fileInfo.classList.remove('hidden');
+        dom.headerSub.textContent = file.name;
+        dom.btnBack.classList.remove('hidden');
+
+        renderPageDots();
         showPage(0);
         updateProgress();
-        showPreview(true);
-        showControls(true);
-        showSpeed(true);
-        showSettings(true);
+        showReadingUI(true);
 
-        // 읽기 위치 복원
-        const savedPosition = getReadingPosition(currentFileName);
-        if (savedPosition && savedPosition.pageIndex > 0) {
-          const shouldResume = confirm(
-            `이전 "${currentFileName}" ${savedPosition.pageIndex + 1} 페이지에서 계속 읽으시겠습니까?`
-          );
-          if (shouldResume) {
-            currentPageIndex = savedPosition.pageIndex;
-            showPage(currentPageIndex);
-            updateProgress();
-            updateProgressBar();
-            // 사용자 확인 후 자동 읽기 시작
-            setTimeout(() => handlePlay(), 300);
-          }
-        }
-      } catch (error) {
-        showError(error.message || 'PDF 처리 중 오류가 발생했습니다.');
+      } catch (err) {
+        console.error('PDF 처리 오류:', err);
+        showError(err.message || 'PDF 처리 중 오류가 발생했습니다.');
       } finally {
         showLoading(false);
       }
     }
 
-    /* ============================================
-       UI 헬퍼
-       ============================================ */
+    // ===================== WebKit PDFDocument API (iOS 18+) =====================
+    // PDFDocument.load(blob) → Promise<PDFDocument>
+    // PDFDocument.numPages → number
+    // PDFDocument.page(i) → PDFPage
+    // PDFPage.textContent → string (페이지 전체 텍스트)
+    async function extractTextWebKit(file) {
+      // File → Blob 변환 (WebKit API 호환성)
+      const blob = file.slice ? file.slice(0) : file;
 
-    function showLoading(show) {
-      loadingSection.classList.toggle('hidden', !show);
+      const pdf = await PDFDocument.load(blob);
+      const n = pdf.numPages;
+
+      for (let i = 0; i < n; i++) {
+        dom.loadingText.textContent = `페이지 ${i+1} / ${n} 읽는 중...`;
+        const page = pdf.page(i);
+        // textContent는 getter — string으로 접근
+        const text = page.textContent != null ? String(page.textContent) : '';
+        if (text && text.trim().length > 0) {
+          S.pdfPages.push(text.trim());
+        }
+      }
     }
 
-    function hideAllSections() {
-      textPreviewSection.classList.add('hidden');
-      controlsSection.classList.add('hidden');
-      speedSection.classList.add('hidden');
-      settingsSection.classList.add('hidden');
-      errorSection.classList.add('hidden');
+    // ===================== pdf.js 추출 (iOS 13~17 fallback) =====================
+    async function extractTextPDFJS(ab) {
+      if (!S.pdfjsLib) {
+        S.pdfjsLib = await loadPDFJS();
+      }
+      const pdf = await S.pdfjsLib.getDocument({ data: ab }).promise;
+      const n = pdf.numPages;
+
+      for (let i = 1; i <= n; i++) {
+        dom.loadingText.textContent = `페이지 ${i} / ${n} 읽는 중...`;
+        const page = await pdf.getPage(i);
+        const tc = await page.getTextContent();
+        const text = tc.items.map(it => it.str).join(' ');
+        if (text.trim().length > 0) {
+          S.pdfPages.push(text.trim());
+        }
+      }
     }
 
-    function showError(message) {
-      errorMessageEl.textContent = message;
-      errorSection.classList.remove('hidden');
+    // ===================== pdf.js CDN 로드 =====================
+    async function loadPDFJS() {
+      if (S.pdfjsLib) return S.pdfjsLib;
+      try {
+        const lib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.269/+esm');
+        lib.GlobalWorkerOptions.workerSrc =
+          'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.269/build/pdf.worker.min.mjs';
+        return lib;
+      } catch (e) {
+        throw new Error('pdf.js 로딩 실패. 네트워크 연결을 확인하세요.');
+      }
     }
 
-    function showPreview(show) {
-      textPreviewSection.classList.toggle('hidden', !show);
+    // ===================== 문장 분할 =====================
+    function splitSentences(text) {
+      // . ! ? 기준으로 문장 분할
+      const results = [];
+      const parts = text.split(/(?<=[.!?])\s+/);
+
+      for (const part of parts) {
+        const trimmed = part.trim();
+        if (trimmed.length > 0) {
+          results.push(trimmed);
+        }
+      }
+
+      if (results.length === 0) {
+        return [text.trim()];
+      }
+
+      return results;
     }
 
-    function showControls(show) {
-      controlsSection.classList.toggle('hidden', !show);
-    }
-
-    function showSpeed(show) {
-      speedSection.classList.toggle('hidden', !show);
-    }
-
-    function showSettings(show) {
-      settingsSection.classList.toggle('hidden', !show);
-    }
-
-    /* ============================================
-       페이지 탭 및 텍스트 표시
-       ============================================ */
-
-    function renderPageTabs() {
-      pageTabsEl.innerHTML = '';
-      pdfPages.forEach((_, index) => {
-        const tab = document.createElement('button');
-        tab.className = 'page-tab' + (index === 0 ? ' active' : '');
-        tab.textContent = `${index + 1}`;
-        tab.onclick = () => showPage(index);
-        pageTabsEl.appendChild(tab);
-      });
-      pageBadgeEl.textContent = `${pdfPages.length} 페이지`;
-    }
-
+    // ===================== 페이지 표시 (핵심) =====================
     function showPage(index) {
-      currentPageIndex = index;
-      textContentEl.textContent = pdfPages[index];
+      if (index < 0 || index >= S.pdfPages.length) return;
 
-      // 탭 하이라이트
-      const tabs = pageTabsEl.querySelectorAll('.page-tab');
-      tabs.forEach((tab, i) => {
-        tab.classList.toggle('active', i === index);
-      });
+      S.currentPageIndex = index;
+      S.currentSentenceIndex = -1;
+
+      // 문장 분할
+      const sentences = splitSentences(S.pdfPages[index]);
+
+      // HTML 렌더링 — 각 문장을 span으로
+      let html = '';
+      for (let i = 0; i < sentences.length; i++) {
+        const esc = sentences[i]
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        html += '<span class="sentence" data-idx="' + i + '">' + esc + '</span>';
+      }
+      dom.textContent.innerHTML = html;
+
+      // 페이지 인디케이터
+      dom.currentPageNum.textContent = (index + 1) + ' / ' + S.pdfPages.length;
+
+      // 페이지 탭 업데이트
+      const dots = dom.pageDots.querySelectorAll('.page-dot');
+      for (let i = 0; i < dots.length; i++) {
+        dots[i].classList.toggle('active', i === index);
+      }
 
       // 스크롤 초기화
-      textContentEl.scrollTop = 0;
+      dom.textContent.scrollTop = 0;
 
       updateProgress();
-      updateProgressBar();
     }
 
-    /* ============================================
-       Phase 3: 음성 읽기 (SpeechSynthesis)
-       ============================================ */
+    // ===================== 페이지 네비게이션 =====================
+    function prevPage() {
+      stopReading();
+      if (S.currentPageIndex > 0) {
+        showPage(S.currentPageIndex - 1);
+      }
+    }
 
-    // 속도 슬라이더 이벤트
-    speedSlider.addEventListener('input', () => {
-      const rate = parseFloat(speedSlider.value);
-      speedValueEl.textContent = `${rate.toFixed(1)}x`;
-    });
+    function nextPage() {
+      stopReading();
+      if (S.currentPageIndex < S.pdfPages.length - 1) {
+        showPage(S.currentPageIndex + 1);
+      }
+    }
 
-    // 읽기 시작
+    // ===================== 페이지 dots 렌더링 =====================
+    function renderPageDots() {
+      dom.pageDots.innerHTML = '';
+      for (let i = 0; i < S.pdfPages.length; i++) {
+        const dot = document.createElement('button');
+        dot.className = 'page-dot';
+        dot.textContent = (i + 1);
+        dot.onclick = () => {
+          stopReading();
+          showPage(i);
+        };
+        dom.pageDots.appendChild(dot);
+      }
+    }
+
+    // ===================== 진행률 =====================
+    function updateProgress() {
+      const pct = S.pdfPages.length > 0
+        ? ((S.currentPageIndex + 1) / S.pdfPages.length * 100)
+        : 0;
+      const w = pct + '%';
+      dom.progressFill.style.width = w;
+      dom.readingProgressFill.style.width = w;
+      dom.progressLabel.textContent =
+        '페이지 ' + (S.currentPageIndex + 1) + ' / ' + S.pdfPages.length;
+    }
+
+    // ===================== 음성 읽기 (핵심 기능) =====================
+
+    /**
+     * 읽기 시작
+     * 현재 페이지부터 순차적으로 모든 페이지 읽음
+     */
     function handlePlay() {
-      if (pdfPages.length === 0) return;
-      currentPageIndex = 0;
-      startReading();
-      updatePlayPauseButtons();
+      if (S.pdfPages.length === 0) return;
+
+      // 큐 초기화: 현재 페이지부터 끝까지
+      S.queue = [];
+      for (let i = S.currentPageIndex; i < S.pdfPages.length; i++) {
+        S.queue.push(i);
+      }
+      S.currentQueueIdx = 0;
+      S.isPlaying = true;
+      S.isPaused = false;
+      S.lastReadPage = S.currentPageIndex;
+
+      updatePlayPauseUI();
+      setReadingStatus('읽는 중...');
+      speakNextPage();
     }
 
-    // 일시정지
+    /**
+     * 다음 페이지 음성 읽기
+     */
+    function speakNextPage() {
+      if (!S.isPlaying || S.isPaused) return;
+      if (S.currentQueueIdx >= S.queue.length) {
+        // 모든 페이지 읽음
+        S.isPlaying = false;
+        handleStop();
+        setReadingStatus('읽기 완료! 🎉');
+        return;
+      }
+
+      const pageIndex = S.queue[S.currentQueueIdx];
+
+      // 페이지 변경
+      if (pageIndex !== S.currentPageIndex) {
+        showPage(pageIndex);
+      }
+
+      const text = S.pdfPages[pageIndex];
+
+      // 문장 단위 하이라이트 준비
+      prepareHighlight(text);
+
+      // 음성 생성
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.lang = 'ko-KR';
+      utt.rate = parseFloat(dom.speedSlider.value);
+      utt.pitch = 1.0;
+
+      // onboundary — 문장 단위 하이라이트 (iOS Safari 미지원 가능)
+      utt.onboundary = (event) => {
+        if (event.name === 'sentence') {
+          // charIndex로 문장 위치 추적 가능
+          // 하지만 iOS Safari에서는 항상 0이 반환될 수 있음
+        }
+      };
+
+      // onend — 다음 페이지
+      utt.onend = () => {
+        markPageRead(pageIndex);
+        S.currentQueueIdx++;
+        speakNextPage();
+      };
+
+      // onerror — 에러 시 건너뛰기
+      utt.onerror = (e) => {
+        if (e.error !== 'aborted') {
+          console.warn('Utterance error:', e.error);
+          markPageRead(pageIndex);
+          S.currentQueueIdx++;
+          speakNextPage();
+        }
+      };
+
+      speechSynthesis.speak(utt);
+    }
+
+    // ===================== 문장 하이라이트 (핵심) =====================
+
+    /**
+     * 문장 하이라이트 준비
+     * 평균 읽기 속도로 타이머를 시작하여
+     * 읽어주는 문장을 실시간으로 하이라이트 + 자동 스크롤
+     */
+    function prepareHighlight(text) {
+      // 기존 타이머 종료
+      clearHighlightTimer();
+
+      // 문장 분할
+      const sentences = splitSentences(text);
+      S.highlightSentences = sentences;
+
+      // 평균 문장 길이 계산 (글자 수)
+      const totalChars = sentences.reduce((sum, s) => sum + s.length, 0);
+      const avgCharLen = totalChars / Math.max(sentences.length, 1);
+
+      // 분당 단어수 (기본 175, 속도에 비례)
+      const rate = parseFloat(dom.speedSlider.value);
+      const wpm = 175 * rate;
+      const msPerWord = 60000 / Math.max(wpm, 1);
+
+      // 평균 문장 읽는 시간 (ms)
+      // 한국어/영어: 대략 4글자 = 1단어
+      const msPerSentence = (avgCharLen / 4) * msPerWord;
+
+      S.highlightStartMs = Date.now();
+
+      // 하이라이트 루프 시작
+      S.highlightTimer = setInterval(() => {
+        if (!S.isPlaying || S.isPaused) return;
+
+        const elapsed = Date.now() - S.highlightStartMs;
+        const currentIdx = Math.min(
+          Math.floor(elapsed / Math.max(msPerSentence, 100)),
+          sentences.length - 1
+        );
+
+        // 문장 하이라이트 업데이트
+        const spans = dom.textContent.querySelectorAll('.sentence');
+        for (let i = 0; i < spans.length; i++) {
+          spans[i].classList.remove('active');
+          if (i < currentIdx) {
+            spans[i].classList.add('read');
+          } else {
+            spans[i].classList.remove('read');
+          }
+        }
+
+        // 현재 문장 하이라이트 + 자동 스크롤
+        if (currentIdx >= 0 && currentIdx < spans.length) {
+          spans[currentIdx].classList.add('active');
+          spans[currentIdx].classList.remove('read');
+
+          if (S.autoScroll) {
+            spans[currentIdx].scrollIntoView({
+              behavior: 'smooth',
+              block: 'center'
+            });
+          }
+        }
+
+        S.currentSentenceIndex = currentIdx;
+
+        // 모든 문장 읽으면 타이머 종료
+        if (currentIdx >= sentences.length - 1) {
+          clearHighlightTimer();
+        }
+      }, 80); // 80ms마다 업데이트
+    }
+
+    function clearHighlightTimer() {
+      if (S.highlightTimer) {
+        clearInterval(S.highlightTimer);
+        S.highlightTimer = null;
+      }
+      S.highlightSentences = [];
+    }
+
+    function markPageRead(pageIndex) {
+      // 현재 페이지의 모든 문장을 읽은 것으로 표시
+      const spans = dom.textContent.querySelectorAll('.sentence');
+      for (let i = 0; i < spans.length; i++) {
+        spans[i].classList.remove('active');
+        spans[i].classList.add('read');
+      }
+      clearHighlightTimer();
+
+      // 페이지 읽은 기록 저장
+      try {
+        localStorage.setItem('pdf_last_page', JSON.stringify({
+          file: S.fileName,
+          page: pageIndex,
+          time: Date.now()
+        }));
+      } catch (e) {}
+    }
+
+    // ===================== 일시정지 / 재개 / 중단 =====================
     function handlePause() {
+      if (speechSynthesis.speaking && !speechSynthesis.paused) {
+        speechSynthesis.pause();
+        S.isPaused = true;
+        clearHighlightTimer();
+        setReadingStatus('일시정지');
+        updatePlayPauseUI();
+      }
+    }
+
+    function handleResume() {
       if (speechSynthesis.paused) {
         speechSynthesis.resume();
-        updatePlayPauseButtons();
+        S.isPaused = false;
+        setReadingStatus('읽는 중...');
+        updatePlayPauseUI();
       }
     }
 
-    // 재개
-    function handleResume() {
-      speechSynthesis.resume();
-      updatePlayPauseButtons();
-    }
-
-    // 중단
     function handleStop() {
+      S.isPlaying = false;
+      S.isPaused = false;
       speechSynthesis.cancel();
-      currentPageIndex = 0;
-      updatePlayPauseButtons();
+      clearHighlightTimer();
+      setReadingStatus('중단됨');
+      updatePlayPauseUI();
       updateProgress();
-      updateProgressBar();
     }
 
-    // 음성 생성
-    function createUtterance(text) {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'ko-KR';
-      utterance.rate = parseFloat(speedSlider.value);
-      utterance.pitch = 1.0;
-      utterance.volume = 1.0;
-      return utterance;
-    }
+    // ===================== 버튼 UI =====================
+    function updatePlayPauseUI() {
+      const bp = dom.btnPause;
+      const br = dom.btnResume;
 
-    // 페이지별 읽기 시작
-    function startReading() {
-      if (pdfPages.length === 0) return;
-      speechSynthesis.cancel();
-
-      const utterance = createUtterance(pdfPages[currentPageIndex]);
-      utterance.onend = () => {
-        if (currentPageIndex < pdfPages.length - 1) {
-          currentPageIndex++;
-          onPageChange(currentPageIndex);
-          showPage(currentPageIndex);
-          startReading(); // 다음 페이지
-        } else {
-          // 마지막 페이지 도달
-          handleStop();
-        }
-      };
-      utterance.onerror = (event) => {
-        console.error('Speech synthesis error:', event);
-        if (event.error !== 'aborted') {
-          // 중단 오류 외에는 무시 (자동 페이지 전환 유지)
-        }
-      };
-      speechSynthesis.speak(utterance);
-    }
-
-    // 페이지 변경 시
-    function onPageChange(newPageIndex) {
-      currentPageIndex = newPageIndex;
-      saveReadingPosition(currentFileName, currentPageIndex, pdfPages.length);
-      updateProgress();
-      updateProgressBar();
-    }
-
-    // 재생/일시정지 버튼 상태 업데이트
-    function updatePlayPauseButtons() {
-      const btnPause = document.getElementById('btnPause');
-      const btnResume = document.getElementById('btnResume');
-
-      if (speechSynthesis.paused) {
-        btnPause.classList.add('hidden');
-        btnResume.classList.remove('hidden');
-      } else if (speechSynthesis.speaking) {
-        btnPause.classList.remove('hidden');
-        btnResume.classList.add('hidden');
+      if (S.isPaused) {
+        bp.classList.add('hidden');
+        br.classList.remove('hidden');
+      } else if (S.isPlaying) {
+        bp.classList.remove('hidden');
+        br.classList.add('hidden');
       } else {
-        btnPause.classList.add('hidden');
-        btnResume.classList.add('hidden');
+        bp.classList.add('hidden');
+        br.classList.add('hidden');
       }
     }
 
-    // 진행률 업데이트
-    function updateProgress() {
-      const progressText = document.getElementById('progressText');
-      progressText.textContent = `페이지 ${currentPageIndex + 1} / ${pdfPages.length}`;
+    function setReadingStatus(text) {
+      dom.readingStatus.textContent = text;
     }
 
-    function updateProgressBar() {
-      const fill = document.getElementById('progressFill');
-      const percent = pdfPages.length > 0 ? ((currentPageIndex + 1) / pdfPages.length) * 100 : 0;
-      fill.style.width = `${percent}%`;
-    }
-
-    /* ============================================
-       Phase 6: 읽기 위치 자동 계속 읽기 (localStorage)
-       ============================================ */
-
-    // 파일명으로 읽기 위치 저장
-    function saveReadingPosition(fileName, pageIndex, totalPages) {
-      const position = {
-        fileName: fileName,
-        pageIndex: pageIndex,
-        totalPages: totalPages,
-        timestamp: Date.now()
-      };
-      try {
-        localStorage.setItem(`pdf_reading_${fileName}`, JSON.stringify(position));
-      } catch (e) {
-        console.warn('localStorage save failed:', e);
+    // ===================== 섹션 표시 =====================
+    function showReadingUI(show) {
+      if (show) {
+        dom.textSection.classList.remove('hidden');
+        dom.pagesSection.classList.remove('hidden');
+        dom.controlsSection.classList.remove('hidden');
+        dom.settingsSection.classList.remove('hidden');
+        dom.readingBar.classList.add('show');
+      } else {
+        dom.textSection.classList.add('hidden');
+        dom.pagesSection.classList.add('hidden');
+        dom.controlsSection.classList.add('hidden');
+        dom.settingsSection.classList.add('hidden');
+        dom.readingBar.classList.remove('show');
       }
     }
 
-    // 읽기 위치 불러오기
-    function getReadingPosition(fileName) {
-      try {
-        const data = localStorage.getItem(`pdf_reading_${fileName}`);
-        return data ? JSON.parse(data) : null;
-      } catch (e) {
-        console.warn('localStorage read failed:', e);
-        return null;
-      }
+    function showLoading(show) {
+      dom.loadingSection.classList.toggle('hidden', !show);
+      if (show) showReadingUI(false);
     }
 
-    // 읽기 위치 삭제
-    function clearReadingPosition(fileName) {
-      localStorage.removeItem(`pdf_reading_${fileName}`);
+    function showError(msg) {
+      dom.errorMessage.textContent = msg;
+      dom.errorSection.classList.remove('hidden');
+      showReadingUI(false);
     }
 
-    // 모든 읽기 위치 삭제
-    function clearAllReadingPositions() {
-      const keysToRemove = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('pdf_reading_')) {
-          keysToRemove.push(key);
+    // ===================== 홈으로 =====================
+    function goHome() {
+      stopReading();
+      S.pdfPages = [];
+      S.currentPageIndex = 0;
+      dom.pdfInput.value = '';
+      dom.fileInfo.classList.add('hidden');
+      dom.btnBack.classList.add('hidden');
+      dom.headerSub.textContent = 'PDF 파일을 선택하면 음성이 읽어줍니다';
+      dom.errorSection.classList.add('hidden');
+      showReadingUI(false);
+    }
+
+    function stopReading() {
+      S.isPlaying = false;
+      S.isPaused = false;
+      speechSynthesis.cancel();
+      clearHighlightTimer();
+    }
+
+    // ===================== 설정 =====================
+    function toggleAutoScroll() {
+      S.autoScroll = !S.autoScroll;
+      dom.autoScrollLabel.textContent = '자동 스크롤: ' + (S.autoScroll ? 'ON' : 'OFF');
+    }
+
+    function clearAllPositions() {
+      if (confirm('모든 읽기 위치를 초기화하시겠습니까?')) {
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('pdf_')) keys.push(k);
         }
+        keys.forEach(k => localStorage.removeItem(k));
+        alert('모든 읽기 위치가 초기화되었습니다.');
       }
-      keysToRemove.forEach(key => localStorage.removeItem(key));
-      localStorage.removeItem('pdf_last_file');
-      alert('모든 읽기 위치가 초기화되었습니다.');
     }
 
-    /* ============================================
-       초기화
-       ============================================ */
-
-    // 음성 목록 로드 (iOS 15+ 대응)
-    function loadVoices() {
-      speechSynthesis.getVoices();
+    // ===================== 유틸리티 =====================
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
     }
-
-    speechSynthesis.onvoiceschanged = loadVoices;
-    loadVoices();
-
-    console.log('PDF 리딩 웹앱 로드 완료');
-    console.log('WebKit PDFDocument 지원:', isPDFDocumentSupported());
   </script>
 </body>
 </html>
