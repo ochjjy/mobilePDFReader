@@ -1,8 +1,14 @@
 # iPhone PDF 리딩 웹앱 개발 조사 보고서
 
+> **개정 이력**
+> - 2026-11-30: 초안
+> - 2026-12-04: 정정 — "WebKit PDFDocument API (iOS 18+)" 항목 삭제 (존재하지 않는 웹 API), pdf.js 단일 경로로 변경, 지원 범위를 iOS 16.4+로 조정, 음성 읽기·화면 잠금·배포 관련 내용 보완
+
+---
+
 ## 1. 프로젝트 개요
 
-아이폰의 다운로드 폴더(Files 앱)에서 PDF 파일을 선택하면, 해당 PDF의 내용을 음성으로 읽어주는 웹페이지를 개발하는 것. 결과물은 단일 HTML 파일로 제공되며, 모바일 Safari에서 동작해야 함.
+아이폰의 다운로드 폴더(Files 앱)에서 PDF 파일을 선택하면, 해당 PDF의 내용을 음성으로 읽어주는 웹페이지를 개발하는 것. 결과물은 단일 HTML 파일이며, HTTPS로 호스팅해 모바일 Safari에서 연다.
 
 ---
 
@@ -10,178 +16,186 @@
 
 ### 2.1 PDF 텍스트 추출
 
-| 방법 | 지원 iOS 버전 | 특징 |
-|------|--------------|------|
-| **WebKit PDFDocument API** (네이티브) | iOS 18+ | Safari 18부터 지원, third-party library 없이 텍스트 추출 가능 |
-| **pdf.js** (Mozilla) | iOS 13+ (전체 브라우저) | 업계 표준, CDN으로 standalone script 사용 가능 |
+| 방법 | 웹에서 사용 가능 | 비고 |
+|------|----------------|------|
+| **pdf.js** (Mozilla) | ✅ **채택** | 업계 표준, CDN에서 ES Module로 로드 |
+| PDFKit `PDFDocument` | ❌ 불가 | iOS·macOS **네이티브 앱** 프레임워크(Swift/Obj-C). Safari의 JavaScript에는 노출되지 않음 |
 
-#### WebKit PDFDocument API (iOS 18+ 권장)
+> ⚠️ **정정**: 초안에는 "Safari 18부터 `PDFDocument.load()` / `pdf.getText()`로 라이브러리 없이 텍스트 추출 가능"이라고 적혀 있었으나, 그런 웹 API는 없다. Safari 콘솔에서 `'PDFDocument' in window`는 `false`다. 따라서 **iOS 버전과 관계없이 pdf.js만 사용**한다.
+
+#### pdf.js 빌드 선택
+
+pdf.js는 기본 빌드와 `legacy` 빌드를 따로 배포한다. 기본 빌드는 최신 브라우저용이고(구형 브라우저용 변환을 하지 않음), 구형 브라우저는 legacy 빌드를 써야 한다.
+
+| pdfjs-dist 버전 | legacy 빌드 대상 Safari |
+|----------------|------------------------|
+| 4.x, 5.x | **16.4 이상** |
+| 6.x | 18 이상 |
+
+(출처: pdf.js 저장소 `gulpfile.mjs`의 `ENV_TARGETS`)
+
+→ **채택: `pdfjs-dist@5.7.284` legacy 빌드 → 지원 범위 iOS 16.4 이상**
 
 ```javascript
-if ('PDFDocument' in window) {
-  const pdf = await PDFDocument.load(fileObject); // Blob 또는 ArrayBuffer
-  const text = await pdf.getText();              // 전체 텍스트 추출
-  console.log(text);
-}
-```
+const BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/legacy/build/';
+const pdfjsLib = await import(BASE + 'pdf.min.mjs');
+pdfjsLib.GlobalWorkerOptions.workerSrc = BASE + 'pdf.worker.min.mjs';
 
-**장점**: library 없이 네이티브 API, 메모리 효율적  
-**단점**: iOS 18+만 지원 (fallback 필요)
-
-#### pdf.js (fallback용)
-
-```javascript
-// CDN으로 로드
-import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.9.153/+esm';
-
-const pdf = await pdfjsLib.getDocument(arrayBuffer).promise;
-let fullText = '';
+const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
 for (let i = 1; i <= pdf.numPages; i++) {
   const page = await pdf.getPage(i);
-  const textContent = await page.getTextContent();
-  fullText += textContent.items.map(item => item.str).join(' ') + '\n';
+  const tc = await page.getTextContent();
+  // 줄 끝(hasEOL)에서만 줄바꿈. 조각마다 공백을 넣으면 한글 단어 중간에 공백이 생김
+  const text = tc.items.map(it => it.str + (it.hasEOL ? '\n' : '')).join('');
 }
 ```
 
-**CDN 링크**:
-- `https://cdn.jsdelivr.net/npm/pdfjs-dist@4.9.153/+esm` (ES Module)
-- `https://unpkg.com/pdfjs-dist@4.9.153/build/pdf.min.js` (UMD)
+**주의**: pdf.js를 CDN에서 받으므로 **PDF를 열 때 인터넷 연결이 필요**하다(음성 읽기 자체는 오프라인 가능). 완전 오프라인이 필요하면 pdf.js 파일을 함께 배포하고 Service Worker로 캐시해야 하는데, 이는 "단일 HTML 파일" 목표와 상충한다.
 
 ### 2.2 음성 읽기 (Text-to-Speech)
 
-**Web Speech API - SpeechSynthesis** 사용. iOS Safari에서 **완전히 지원**됨.
+**Web Speech API - SpeechSynthesis** 사용. iOS Safari에서 지원됨.
 
 ```javascript
-// 음성 읽기
 const utterance = new SpeechSynthesisUtterance(text);
-utterance.lang = 'ko-KR';           // 한국어
-utterance.rate = 1.0;              // 속도 (0.1 ~ 10)
-utterance.pitch = 1.0;             // 음높이 (0 ~ 2)
+utterance.lang = 'ko-KR';   // 한국어
+utterance.rate = 1.0;       // 속도 (명세상 0.1 ~ 10, 실제로 알아들을 수 있는 범위는 훨씬 좁음)
+utterance.pitch = 1.0;      // 음높이 (0 ~ 2)
 speechSynthesis.speak(utterance);
 
-// 일시정지 / 재개
-speechSynthesis.pause();
-speechSynthesis.resume();
-speechSynthesis.cancel();          // 중단
-
-// 사용 가능한 음성 목록
-speechSynthesis.getVoices();       // 'ko-KR' 음성 필터링
+speechSynthesis.cancel();   // 중단 (대기열 전체 삭제)
+speechSynthesis.getVoices(); // 사용 가능한 음성 목록
 ```
 
-**iOS Safari 지원 정보**:
-- `SpeechSynthesis` API: iOS 7+ 전체 지원
-- `getVoices()`: iOS 7+ 지원 (단, iOS 15+부터 `onvoiceschanged` 이벤트 필요)
-- 한국어 음성 (`ko-KR`): device에 설치된 Korean voice 사용
-- 오프라인 동작 가능 (device 내장 synthesizer)
+**iOS Safari 특성**:
+- 기기 내장 음성을 쓰므로 오프라인 동작 가능
+- 음성 목록은 비동기로 채워질 수 있음 → `voiceschanged` 이벤트에서 다시 조회하고, `lang`이 `ko`로 시작하는 음성을 고른다
+- **첫 `speak()`는 사용자 탭 이벤트 안에서 동기적으로 호출**해야 한다. 파일 선택 → PDF 추출(비동기) 후 자동 재생은 차단될 수 있으므로 "읽기 / 이어 읽기" 버튼이 필요하다
 
-**주의사항**:
-- iOS Safari에서는 `speechSynthesis.speak()`가 user gesture (터치 등) 후에만 동작
-- 페이지 로드 직후 자동 재생은 차단됨 → "읽기 시작" 버튼 필요
-- `speechSynthesis.onboundary` 이벤트로 현재 읽는 위치 추적 가능
+**읽기 단위 결정 — 문장 단위 utterance**:
+
+| 방식 | 문제 |
+|------|------|
+| 페이지 전체를 utterance 1개로 | 지금 어디를 읽는지 알 수 없음(하이라이트 불가). 긴 utterance에서 끊김·`onend` 누락이 보고됨 |
+| `onboundary`로 위치 추적 | 지원 여부와 정확도가 브라우저·음성마다 다름 → 하이라이트 기준으로 쓰기 어려움 |
+| 읽기 속도로 위치 추정 (타이머) | 한국어에서 실제 읽는 위치와 어긋남 |
+| **문장 하나 = utterance 하나** | ✅ 하이라이트가 정확하고, 일시정지·이어 읽기를 문장 단위로 처리 가능 |
+
+문장 단위로 읽을 때 알아둘 점:
+- 문장 하나를 다 읽으면 `onend`에서 다음 문장을 `speak()`한다 (첫 탭 이후에는 사용자 제스처 없이도 이어서 재생됨)
+- 일시정지는 `pause()/resume()` 대신 **`cancel()` + 위치 기억 → 재개 시 그 문장부터 다시 읽기**로 구현 (pause/resume은 브라우저별 동작이 불안정)
+- `cancel()` 뒤에 **취소된 utterance의 `onend`가 늦게 도착**할 수 있다 → 재생 세션 번호를 두고 지난 세션의 이벤트는 무시
+- 문장부호 없이 긴 텍스트(표, 슬라이드)는 일정 길이(200자)에서 잘라 utterance가 지나치게 길어지지 않게 한다
+- 문장 분할에 정규식 lookbehind `(?<=...)`를 쓰지 않는다 — Safari 16.4 미만에서는 파싱 오류로 **스크립트 전체가 실행되지 않는다**
 
 ### 2.3 파일 선택 (iPhone Downloads 폴더)
 
 | 방법 | iOS Safari 지원 | 설명 |
 |------|----------------|------|
 | `<input type="file">` | ✅ **지원** | 유일한 파일 선택 방법 |
-| File System Access API | ❌ 미지원 | macOS Safari만 지원, iOS Safari는 미지원 |
-
-#### 파일 선택 코드
+| File System Access API (`showOpenFilePicker`) | ❌ 미지원 | Safari는 macOS에서도 미지원. Safari가 지원하는 OPFS(`navigator.storage.getDirectory()`)는 사이트 전용 저장소일 뿐 사용자 파일 접근이 아님 |
 
 ```html
 <input type="file" id="pdfInput" accept=".pdf,application/pdf" />
 ```
 
 **동작 방식**:
-1. `<input type="file">` 탭 → iOS 네이티브 파일 피커 열림
-2. 피커에서 `Files > Downloads` 또는 `iCloud Drive` 선택 가능
-3. 선택된 PDF 파일이 `File` 객체로 JavaScript에 전달됨
-4. `file.arrayBuffer()` 또는 `file.stream()`으로 읽음
+1. `<input type="file">` 탭 → iOS 파일 피커 열림
+2. `Files > 다운로드` 또는 `iCloud Drive`에서 선택
+3. 선택된 PDF가 `File` 객체로 전달됨 → `file.arrayBuffer()`로 읽음
 
-**중요**: iOS Safari는 filesystem에 직접 접근 불가. `input type="file"`이 유일한 방법.
+**중요**: 웹페이지는 사용자가 골랐던 파일을 **나중에 다시 열 수 없다**. 따라서 "앱을 다시 열면 같은 PDF가 자동으로 열려 이어 읽기"는 불가능하고, **같은 파일을 다시 선택하면 저장된 위치로 이동**하는 방식으로 구현한다. (대안: 추출한 텍스트를 IndexedDB에 저장하면 파일을 다시 고르지 않고도 이어 읽을 수 있음 — 추후 검토)
+
+### 2.4 화면 잠금 · 백그라운드
+
+- iOS Safari는 **백그라운드 전환·화면 잠금 시 음성이 멈춘다**. `AudioContext`를 만들어 두는 방법으로 SpeechSynthesis가 백그라운드에서 유지된다는 근거는 없다 (기존 코드의 해당 처리는 삭제)
+- **Screen Wake Lock API** (`navigator.wakeLock.request('screen')`, Safari 16.4+)로 읽는 동안 화면 자동 잠금을 막는다. **HTTPS(보안 컨텍스트)에서만** 동작하며, 홈 화면에 추가한 웹앱에서는 iOS 버전에 따라 동작하지 않을 수 있다 → 실기기 확인 필요
+- 앱으로 돌아왔을 때 음성이 끊겨 있으면 일시정지 상태로 바꿔 "재개"로 이어 읽게 한다
+
+### 2.5 배포
+
+| 방식 | 판단 |
+|------|------|
+| HTTPS 정적 호스팅 (GitHub Pages 등) | ✅ **권장** — Wake Lock 등 보안 컨텍스트가 필요한 기능 동작, Safari에서 링크로 열거나 홈 화면에 추가 |
+| 파일 앱에서 HTML 파일 직접 열기 | ❌ 비권장 — 스크립트 실행과 CDN 로드가 보장되지 않음 |
 
 ---
 
 ## 3. 전체 아키텍처
 
 ```
-┌─────────────────────────────────────────────┐
-│           단일 HTML 파일 (모바일 Safari)       │
-│                                              │
-│  1. PDF 파일 선택                           │
-│     └─ <input type="file" accept=".pdf">    │
-│                                              │
-│  2. PDF 텍스트 추출                         │
-│     ├─ WebKit PDFDocument (iOS 18+)         │
-│     └─ pdf.js fallback (iOS 13+)            │
-│                                              │
-│  3. 음성 읽기                                │
-│     └─ Web Speech API (SpeechSynthesis)     │
-│        ├─ 읽기 / 일시정지 / 재개 / 중단     │
-│        └─ 페이지별 진행 표시                │
-│                                              │
-│  4. UI / UX                                  │
-│     ├─ 페이지네이션 (페이지별 읽기)          │
-│     ├─ 진행률 표시                           │
-│     └─ 텍스트 미리보기                       │
-└─────────────────────────────────────────────┘
+┌────────────────────────────────────────────────┐
+│      단일 HTML 파일 (HTTPS 호스팅, iOS Safari)    │
+│                                                 │
+│  1. PDF 파일 선택                                │
+│     └─ <input type="file" accept=".pdf">        │
+│                                                 │
+│  2. PDF 텍스트 추출                              │
+│     ├─ pdf.js legacy 빌드 (CDN, iOS 16.4+)      │
+│     ├─ 페이지별 추출 (텍스트 없는 쪽은 건너뜀)    │
+│     └─ 문장 분할                                 │
+│                                                 │
+│  3. 음성 읽기                                    │
+│     └─ SpeechSynthesis, 문장 단위 utterance      │
+│        ├─ 읽기 / 일시정지 / 재개 / 중단           │
+│        ├─ 지금 읽는 문장 하이라이트               │
+│        └─ 페이지 자동 넘김                       │
+│                                                 │
+│  4. 읽기 위치 저장 (localStorage)                 │
+│     └─ 같은 파일 재선택 시 이어 읽기              │
+│                                                 │
+│  5. 화면 꺼짐 방지 (Screen Wake Lock)             │
+└────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 4. 필수 라이브러리
+## 4. 필수 라이브러리 / API
 
-| 라이브러리 | 용도 | CDN |
-|-----------|------|-----|
-| **pdf.js** | PDF 텍스트 추출 (fallback) | `cdn.jsdelivr.net/npm/pdfjs-dist@4.9.153/+esm` |
-| **SpeechSynthesis** | 음성 읽기 | **네이티브 API** (추가 library 불필요) |
+| 항목 | 용도 | 제공 |
+|------|------|------|
+| **pdf.js** 5.7.284 (legacy 빌드) | PDF 텍스트 추출 | `cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/legacy/build/` |
+| **SpeechSynthesis** | 음성 읽기 | 브라우저 내장 |
+| **Screen Wake Lock** | 읽는 동안 화면 잠금 방지 | 브라우저 내장 (Safari 16.4+, HTTPS) |
+| **localStorage** | 읽기 위치 저장 | 브라우저 내장 |
 
 ---
 
 ## 5. 구현 단계
 
-### Phase 1: 기본 구조
-1. HTML 파일 생성 (반응형 디자인)
-2. PDF 파일 선택 UI (`input type="file"`)
-3. 선택된 파일 읽기 (`FileReader` / `arrayBuffer`)
+상세 내용은 [01_dev_plan.md](01_dev_plan.md) 참고.
 
-### Phase 2: PDF 텍스트 추출
-1. WebKit `PDFDocument` API 우선 사용 (iOS 18+)
-2. 지원 안 되면 `pdf.js`로 fallback
-3. 페이지별 텍스트 추출 로직
-
-### Phase 3: 음성 읽기
-1. `SpeechSynthesis` 연동
-2. 페이지별 읽기 / 일시정지 / 재개 / 중단 버튼
-3. 진행률 표시 (현재 페이지 / 전체 페이지)
-4. 속도 조절 슬라이더
-
-### Phase 4: UX 개선
-1. 텍스트 미리보기 영역
-2. 페이지네이션 UI
-3. 로딩 인디케이터
-4. 에러 처리 (스캔된 PDF, 암호화된 PDF 등)
+| Phase | 내용 |
+|-------|------|
+| 1 | 기본 구조: HTML/CSS, 파일 선택·검증 |
+| 2 | PDF 텍스트 추출: pdf.js, 페이지별 추출, 문장 분할, 오류 처리 |
+| 3 | 음성 읽기: 문장 단위 읽기, 재생 제어, 페이지 자동 넘김 |
+| 4 | UX: 속도 조절, 하이라이트·자동 스크롤, 문장 탭, 화면 꺼짐 방지 |
+| 5 | 읽기 위치 이어 읽기 |
+| 6 | 테스트 및 배포 |
 
 ---
 
 ## 6. 고려사항 및 제약
 
 ### 6.1 iOS Safari 제약
-- **오토플레이 정책**: `speechSynthesis.speak()`는 반드시 user gesture 이후에 호출
-- **백그라운드 제한**: 앱이 백그라운드로 가면 음성 재생 중단됨
-- **메모리 제한**: 대용량 PDF 처리 시 메모리 부족 가능성
-- **File System Access API**: iOS Safari에서 미지원 → `input type="file"`만 사용
+- **지원 범위**: iOS 16.4 이상 (pdf.js legacy 빌드 기준)
+- **자동 재생 정책**: 첫 `speak()`는 사용자 탭 안에서 호출해야 함
+- **백그라운드·화면 잠금**: 음성 중단 → Wake Lock으로 잠금 방지, 돌아오면 재개 버튼으로 이어 읽기
+- **메모리**: 대용량 PDF는 페이지마다 `page.cleanup()`, 추출 후 `pdf.destroy()`
+- **파일 재접근 불가**: 이어 읽기는 같은 파일을 다시 선택해야 함
 
 ### 6.2 PDF 관련 제약
-- **스캔된 PDF (이미지 기반)**: 텍스트 추출 불가 → OCR 필요 (client-side OCR은 무거움)
-- **암호화된 PDF**: 비밀번호 필요
-- **복잡한 레이아웃**: 텍스트 순서 왜곡 가능
-- **대용량 PDF (10MB+)**: 메모리 주의, 페이지별 처리 권장
+- **스캔된 PDF (이미지 기반)**: 텍스트 추출 불가 → 안내 메시지 (OCR은 범위 밖. 필요 시 서버 사이드 권장)
+- **암호화된 PDF**: 열 수 없다는 안내 (비밀번호 입력 기능은 미구현)
+- **복잡한 레이아웃**: 다단·표에서 텍스트 순서가 뒤섞일 수 있음
+- **텍스트 없는 쪽**: 건너뛰고, 화면에는 PDF 실제 쪽 번호를 표시
+- **대용량 PDF (100MB+)**: 처리 전에 경고
 
 ### 6.3 음성 관련 제약
-- **device별 voice 차이**: iOS device에 따라 사용 가능한 Korean voice 다름
-- **오프라인 동작**: device 내장 synthesizer 사용 → 인터넷 불필요
-- **한국어 음성**: `ko-KR` 언어 코드 사용
+- **기기별 음성 차이**: 설치된 한국어 음성에 따라 품질이 다름
+- **다른 언어**: 영어 문장도 한국어 음성(`ko-KR`)으로 읽힘 (언어 자동 감지는 미구현)
+- **오프라인**: 음성은 기기 내장이라 가능, 단 PDF를 여는 데는 pdf.js 다운로드가 필요
 
 ---
 
@@ -189,111 +203,74 @@ speechSynthesis.getVoices();       // 'ko-KR' 음성 필터링
 
 | 항목 | 선택 | 이유 |
 |------|------|------|
-| PDF 추출 | WebKit PDFDocument + pdf.js fallback | iOS 18+ 네이티브 + 호환성 |
-| 음성 읽기 | Web Speech API (SpeechSynthesis) | iOS Safari 완전 지원, library 불필요 |
+| PDF 추출 | pdf.js 5.7.284 legacy 빌드 | 웹에서 쓸 수 있는 유일한 현실적 선택, Safari 16.4+ 대상 빌드 |
+| 음성 읽기 | SpeechSynthesis, 문장 단위 utterance | 정확한 하이라이트, 문장 단위 일시정지·이어 읽기 |
 | 파일 선택 | `<input type="file">` | iOS Safari 유일한 파일 선택 방법 |
-| UI 프레임워크 | **없음** (vanilla JS + CSS) | 단일 HTML 파일 목표, 경량화 |
-| 빌드 도구 | **없음** | CDN으로 pdf.js 로드, single-file 배포 |
+| 위치 저장 | localStorage (파일명 + 크기 키) | 단순, 오프라인 |
+| UI 프레임워크 | **없음** (vanilla JS + CSS) | 단일 HTML 파일, 경량 |
+| 빌드 도구 | **없음** | pdf.js는 CDN에서 로드 |
+| 배포 | HTTPS 정적 호스팅 | Wake Lock 등 보안 컨텍스트 필요 |
 
 ---
 
-## 8. 핵심 코드 스니펫 종합
+## 8. 핵심 흐름 (요약 코드)
 
-```html
-<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PDF 리딩</title>
-</head>
-<body>
-  <!-- 1. 파일 선택 -->
-  <input type="file" id="pdfInput" accept=".pdf,application/pdf">
+실제 구현은 [pdf-reader/index.html](../pdf-reader/index.html) 참고.
 
-  <!-- 2. 컨트롤 -->
-  <button id="btnPlay">읽기</button>
-  <button id="btnPause">일시정지</button>
-  <button id="btnStop">중단</button>
-  <div id="progress">페이지 0 / 0</div>
+```javascript
+// 문장 단위 읽기: 문장 하나를 읽고 끝나면 다음 문장
+let session = 0;
 
-  <!-- 3. 텍스트 미리보기 -->
-  <div id="textPreview"></div>
+function startReading(pageIdx, sentIdx) {   // 반드시 버튼 탭 핸들러 안에서 호출
+  session++;
+  speechSynthesis.cancel();
+  pos = { pageIdx, sentIdx };
+  speakCurrent();
+}
 
-  <script type="module">
-    // PDF 텍스트 추출 (WebKit PDFDocument 우선)
-    async function extractPDFText(file) {
-      if ('PDFDocument' in window) {
-        // iOS 18+ WebKit 네이티브 API
-        const pdf = await PDFDocument.load(file);
-        const text = await pdf.getText();
-        return text;
-      } else {
-        // Fallback: pdf.js (CDN 로드 필요)
-        const pdfjsLib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.9.153/+esm');
-        const pdf = await pdfjsLib.getDocument(file).promise;
-        let fullText = '';
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const page = await pdf.getPage(i);
-          const tc = await page.getTextContent();
-          fullText += tc.items.map(item => item.str).join(' ') + '\n';
-        }
-        return fullText;
-      }
-    }
+function speakCurrent() {
+  const mySession = session;
+  const text = pages[pos.pageIdx].sentences[pos.sentIdx];
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.lang = 'ko-KR';
+  utt.onend = () => {
+    if (mySession !== session) return;   // 취소된 utterance의 늦은 onend 무시
+    advance();                           // 다음 문장 (페이지 끝이면 다음 페이지)
+    speakCurrent();
+  };
+  highlight(pos.sentIdx);                // 지금 speak하는 문장 = 하이라이트
+  savePosition();                        // localStorage
+  speechSynthesis.speak(utt);
+}
 
-    // 음성 읽기
-    let utterances = [];
-    let currentPage = 0;
-
-    function speakPage(text) {
-      speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'ko-KR';
-      utterance.onend = () => {
-        currentPage++;
-        if (currentPage < utterances.length) {
-          speakPage(utterances[currentPage]); // 다음 페이지
-        }
-      };
-      speechSynthesis.speak(utterance);
-    }
-
-    // 파일 선택 핸들러
-    document.getElementById('pdfInput').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      const text = await extractPDFText(file);
-      // 페이지별 분리 후 음성 읽기
-      const pages = text.split(/\n\n+/);
-      utterances = pages.map(p => new SpeechSynthesisUtterance(p));
-      currentPage = 0;
-    });
-  </script>
-</body>
-</html>
+function pause() {                       // pause() 대신 cancel + 위치 기억
+  session++;
+  speechSynthesis.cancel();
+}
 ```
 
 ---
 
 ## 9. 결론
 
-**가능합니다.** 다음 기술로 구현 가능:
+**가능합니다.** 다음 구성으로 구현:
 
-1. ✅ **PDF 텍스트 추출**: WebKit `PDFDocument` API (iOS 18+) + `pdf.js` fallback
-2. ✅ **음성 읽기**: Web Speech API `SpeechSynthesis` (iOS 7+ 지원)
-3. ✅ **파일 선택**: `<input type="file">` (iOS Safari 표준 방식)
-4. ✅ **단일 HTML 파일**: CDN으로 pdf.js 로드, vanilla JS + CSS로 구현
+1. ✅ **PDF 텍스트 추출**: pdf.js legacy 빌드 (iOS 16.4+)
+2. ✅ **음성 읽기**: SpeechSynthesis, 문장 단위 utterance
+3. ✅ **파일 선택**: `<input type="file">`
+4. ✅ **단일 HTML 파일**: pdf.js만 CDN에서 로드, vanilla JS + CSS
 
 **핵심 요구사항**:
-- iOS 13+ 지원하려면 `pdf.js` fallback 필수
-- iOS 18+ 사용자은 WebKit 네이티브 API로 더 가볍게 동작
-- 반드시 user gesture (`button.click`) 이후에 음성 재생 시작
-- 단일 HTML 파일로 배포 가능 (CDN 의존성만 포함)
+- 지원 범위는 **iOS 16.4 이상** (초안의 "iOS 13+"는 pdf.js 4.x 이후 기준으로 불가능)
+- PDF를 열 때 인터넷 연결 필요 (pdf.js 다운로드)
+- 음성 재생은 반드시 사용자 탭으로 시작
+- HTTPS로 호스팅해서 사용
 
 ---
 
 ## 10. 다음 단계
 
-1. 단일 HTML 파일 프로토타입 개발
-2. iOS 디바이스에서 테스트 (iOS 17, 18 각각)
-3. 스캔된 PDF 처리 방안 검토 (OCR은 서버 사이드 권장)
-4. UX 개선 (페이지네이션, 진행률, 속도 조절 등)
+1. HTTPS 호스팅 (예: GitHub Pages) 후 iPhone에서 접속 테스트
+2. 실기기 테스트: iOS 16.4~17.x, 18+ 각각
+3. 화면 잠금·백그라운드 전환 시 동작 확인 (Wake Lock 포함)
+4. 필요 시 검토: 텍스트를 IndexedDB에 저장해 파일 재선택 없이 이어 읽기, 문장별 언어 감지(영어 문장은 영어 음성)
