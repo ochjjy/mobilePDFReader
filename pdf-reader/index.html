@@ -76,6 +76,7 @@
       z-index: 10;
     }
     .header h1 { font-size: 20px; font-weight: 700; margin-bottom: 2px; }
+    .header h1 .app-version { font-size: 11px; font-weight: 500; opacity: 0.7; margin-left: 2px; }
     .header p { font-size: 12px; opacity: 0.85; }
     .header .back-btn {
       position: absolute;
@@ -555,7 +556,7 @@
     <!-- Header -->
     <div class="header">
       <button class="back-btn hidden" id="btnBack" onclick="goHome()">←</button>
-      <h1>📖 PDF 리딩</h1>
+      <h1>📖 PDF 리딩 <span class="app-version">v1.0</span></h1>
       <p id="headerSub">PDF 파일을 선택하면 음성이 읽어줍니다</p>
     </div>
 
