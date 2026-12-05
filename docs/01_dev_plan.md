@@ -9,6 +9,7 @@
 > - 2026-11-30: 초안
 > - 2026-12-04: 조사 보고서 정정 반영 (WebKit PDFDocument 삭제 → pdf.js 단일화, 지원 범위 iOS 16.4+), 문장 단위 읽기 구조로 변경, 이어 읽기 방식 확정, Phase 번호·일정·성공 기준 정리. 코드 조각은 설계 결정을 설명하는 데 필요한 것만 남기고, 실제 코드는 index.html의 함수명으로 안내
 > - 2026-12-05: 음성 설정 추가 (음성 선택 여성/남성, 음높이, 쉼표·문장 끝 쉼, 영어 문장 영어 음성), 백그라운드 재생 불가 조사 결과 반영
+> - 2026-12-05: 기기 간 이어 읽기 추가 (GitHub 비공개 저장소 동기화 5-5, 위치 링크 5-6), 화면 어둡게 4-5
 
 ---
 
@@ -27,6 +28,8 @@
 | 5 | 진행률 표시 | 현재 쪽 / 전체 쪽, 진행 막대 |
 | 6 | 이어 읽기 | 같은 PDF를 다시 선택하면 지난번 읽던 문장부터 이어 읽기 |
 | 7 | 음성 설정 | 음성 선택(여성/남성), 속도, 음높이, 쉼표·문장 끝 쉼, 영어 문장은 영어 음성 |
+| 8 | 기기 간 이어 읽기 | iPhone에서 읽던 위치를 Mac 등 다른 기기에서 이어 읽기 (GitHub 비공개 저장소 동기화 / 위치 링크) |
+| 9 | 화면 어둡게 | 화면을 검게 덮고 계속 읽기 (웹페이지는 화면을 끌 수 없음) |
 
 ### 1.3 제약사항
 - 결과물은 **단일 HTML 파일** (`pdf-reader/index.html`)
@@ -45,6 +48,7 @@
 | 음성 읽기 | SpeechSynthesis, **조각 단위 utterance** (문장을 쉼표에서 나눔) | 정확한 하이라이트, 문장 단위 일시정지·이어 읽기, 쉼·언어별 음성 |
 | 파일 선택 | `<input type="file">` | iOS Safari 유일한 파일 선택 방법 |
 | 위치 저장 | localStorage | 단순, 오프라인 |
+| 기기 간 동기화 | GitHub Contents API (비공개 저장소, 앱별 폴더) | 서버·비용 없음, 다른 앱과 같은 구조로 재사용 ([02_github_sync.md](02_github_sync.md)) |
 | 화면 꺼짐 방지 | Screen Wake Lock API | 읽는 동안 자동 잠금 방지 (Safari 16.4+, HTTPS) |
 | UI | Vanilla JS + CSS | 단일 HTML 파일 |
 | CDN | jsDelivr | pdf.js 호스팅 |
@@ -214,12 +218,19 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 - 돌아왔을 때 음성이 끊겨 있으면 일시정지 상태로 바꾸고 "음성이 끊겨 일시정지됨 · 재개를 누르세요" 표시. 조각 사이 쉬는 중이면 그대로 둔다
 - **백그라운드·화면 잠금 중 읽기는 불가**: iOS Safari가 웹페이지의 스크립트와 음성을 멈춘다. 웹에서 우회할 방법은 찾지 못했다 (조사 보고서 §2.4). 꼭 필요하면 클라우드 TTS + 오디오 재생 또는 네이티브 앱으로 방식을 바꿔야 한다
 
+#### 4-5. 화면 어둡게 (2026-12-05) — `enterDarkMode()`, `onDarkTap()`
+- 웹페이지는 화면을 끄거나 밝기를 바꿀 수 없다 → 화면 전체를 검은 레이어로 덮는다. 화면은 켜진 채라 읽기가 계속된다
+- OLED 아이폰은 검은 화소가 꺼져 배터리를 거의 쓰지 않음. LCD 모델(SE 2·3세대, 11, XR)은 밝기를 직접 낮춰야 함
+- 한 번 탭: 안내 문구만 잠깐 표시 / **두 번 탭**(0.5초 안): 원래 화면 (주머니 속 오작동 방지). Mac은 Esc로도 닫힘
+- 안내 문구는 3초 뒤 사라짐 (화면 전체를 검게)
+
 **검증 기준**:
 - [ ] 음성 목록에 여성/남성 음성이 묶여 나오고, 고른 음성으로 읽는다
 - [ ] 속도·음높이 변경이 다음 조각부터 반영된다
 - [ ] 쉼표·문장 끝에서 설정한 만큼 더 쉰다
 - [ ] 영어 문장은 영어 음성으로, 한국어 문장은 한국어 음성으로 읽는다
 - [ ] 설정이 새로고침 후에도 유지된다
+- [ ] 화면 어둡게 상태에서 읽기가 계속되고, 두 번 탭하면 돌아온다
 - [ ] 문장을 탭하면 그 문장부터 읽는다
 - [ ] 읽는 동안 화면이 자동으로 잠기지 않는다 (HTTPS)
 - [ ] 홈 화면으로 나갔다 돌아오면 재개 버튼으로 이어 읽을 수 있다
@@ -236,9 +247,11 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 #### 5-2. 저장 형식
 | 키 | 값 |
 |----|----|
-| `pdf_reading_<파일명>\|<파일 크기>` | `{ fileName, pageNum, sentIdx, totalPages, time }` |
-| `pdf_last_file` | 마지막으로 읽은 파일의 위 키 |
+| `pdf_reading_<파일명>\|<파일 크기>` | `{ fileName, pageNum, sentIdx, totalPages, time, device }` |
+| `pdf_last_file` | 마지막으로 읽은 파일의 위 키 (동기화 중이면 모든 기기 중 가장 최근) |
+| `pdf_deleted` | 삭제한 위치 표시 `{ '<파일명>\|<크기>': 시각 }` — 동기화 때 옛 위치가 되살아나지 않게 (5-5) |
 | `pdf_settings` | 음성 설정 (4-1). 위치 초기화로 지워지지 않음 |
+| `ghsync_config` | 동기화 저장소·토큰 (5-5). 같은 사이트의 다른 앱과 공용 |
 
 - 파일명 + 크기를 키로 써서 같은 이름의 다른 파일을 대부분 구분 (전체 해시는 대용량 PDF에서 비용이 커 쓰지 않음)
 - `pageNum`은 PDF 실제 쪽 번호
@@ -267,6 +280,46 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 - [ ] 끝까지 읽으면 저장 위치가 삭제된다
 - [ ] 위치 초기화 후 저장된 위치가 모두 사라진다
 
+#### 5-5. 기기 간 동기화 (2026-12-05) — GitHub 비공개 저장소
+공통 구조·모듈·보안은 [02_github_sync.md](02_github_sync.md). 이 앱의 적용 내용:
+
+- 저장 위치: 저장소(예: `ochjjy/app-data`)의 **`pdf-reader/positions.json`**
+  ```json
+  { "version": 1, "app": "pdf-reader",
+    "files": { "보고서.pdf|2345678": { "fileName": "보고서.pdf", "pageNum": 12, "sentIdx": 5,
+                                       "totalPages": 40, "time": 1764900000000, "device": "iPhone" },
+               "끝난책.pdf|999": { "deleted": true, "time": 1764800000000 } } }
+  ```
+  PDF 내용은 올리지 않는다 (파일명·쪽·문장·시각·기기만)
+- 합치기: 파일별로 `time`이 더 최근인 것 (`mergeEntries()`). 위치는 최근 30개, 삭제 표시는 90일 보관. 합친 결과를 기기에도 반영 (`applyLocal()`)
+- 기기 이름: User-Agent로 iPhone / iPad / Mac 등 (`detectDevice()`)
+
+| 시점 | 동작 |
+|------|------|
+| 앱 시작 | 동기화 → 첫 화면에 "📱 iPhone에서 · 5분 전" 등 최근 파일 표시 |
+| PDF 선택 | 추출 후 최대 4초 동안 최신 위치를 기다린 뒤 복원 (`SYNC_WAIT_ON_OPEN`). 늦게 도착하면 그때 배너 표시 |
+| 읽는 중 | 60초마다 (`SYNC_INTERVAL`) |
+| 일시정지 · 중단 · 쪽 이동 · 다 읽음 · 처음부터 · 위치 초기화 | 0.3초 뒤 바로 (`requestSync()`, 연달아 오면 한 번으로) |
+| 앱을 나갈 때 / 돌아올 때 | 저장 / 다른 기기 위치 확인 |
+| 문서를 열어 둔 채(읽는 중 아님) 다른 기기 위치가 더 최근이면 | 그 위치로 이동 + 배너 "📱 Mac에서 · 방금" |
+
+- 실패(오프라인 등)해도 기기 안 저장은 계속, 상태에 "⚠️ 동기화 실패" 표시 → 다음 동기화 때 반영
+- 연결: 저장소 접근 확인(`checkRepo()`) → 첫 동기화(파일이 없으면 생성 → 쓰기 권한 확인). 실패하면 설정을 지우고 원인 안내 (`connectSync()`)
+- 연결 해제: 이 기기의 토큰만 지움 (저장소 데이터·읽기 위치 유지). 같은 사이트의 다른 앱도 함께 해제됨
+
+#### 5-6. 위치 링크 (2026-12-05) — 동기화 없이 넘기기
+- 읽는 위치를 주소 `#` 뒤에 담아 둔다: `#f=<파일명|크기>&p=<쪽>&s=<문장>&n=<전체 쪽>&t=<시각>&d=<기기>` (`updateHash()`, `history.replaceState`라 방문 기록은 늘지 않음). `#` 뒤는 서버로 전송되지 않는다
+- 이 주소를 Handoff · iCloud 탭 · **[위치 공유]**(공유 시트: AirDrop·메시지·복사)로 다른 기기에 넘긴다
+- 링크를 열면(또는 열린 탭에 붙여넣으면 `hashchange`) 더 최근일 때만 그 위치를 가져와 첫 화면에 안내 (`importHashPosition()`)
+- 처음으로 가거나 위치를 지우면 주소의 위치도 지움
+
+**검증 기준 (5-5, 5-6)**:
+- [ ] iPhone에서 읽다 일시정지 → Mac에서 앱을 열면 "iPhone에서" 최근 파일 안내 → 같은 PDF 선택 → 그 문장부터 이어 읽기
+- [ ] Mac에서 더 읽은 뒤 iPhone으로 돌아오면 Mac 위치로 이동
+- [ ] 한쪽에서 "처음부터"·다 읽음 → 다른 쪽에서도 위치가 사라지고 되살아나지 않음
+- [ ] 오프라인에서도 읽기·기기 안 저장은 정상, 연결되면 반영
+- [ ] 위치 공유 링크를 다른 기기에서 열면 그 위치로 이어 읽기
+
 ---
 
 ### Phase 6: 테스트 및 배포
@@ -275,7 +328,9 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 - Playwright로 데스크톱 Chrome과 WebKit에서 실행, 실제 음성 엔진 대신 **가짜 SpeechSynthesis**(취소된 utterance의 `onend`가 늦게 오는 iOS 동작을 흉내) 사용
 - 12-04 43개 시나리오: 추출·문장 분할, 전체 읽기, 하이라이트 일치, 일시정지·재개, 재시작 후 이어 읽기, 쪽 이동 중 계속 읽기, 문장 탭, 읽는 중 다른 파일 선택, 같은 파일 재선택, 오류 PDF 4종, 위치 삭제, 콘솔 오류 없음
 - 12-05 22개 추가 (총 65개 통과): 음성 목록 여성/남성 묶음·효과음 음성 제외, 음성 변경 시 미리 듣기, 설정 저장·복원·기본값, 조각 나누기(숫자 쉼표 제외), 조각별 언어, 쉼표 0.4초·문장 끝 0.8초 쉼 측정, 영어 문장 영어 음성, 쉬는 중 일시정지, 재개 시 끊긴 조각부터, 영어 음성 끄기
-- 한계: 실제 음성 엔진·iOS 정책(자동 재생, 쉼 타이머 뒤 재생, 백그라운드, Wake Lock)과 기기별 음성 목록은 확인하지 못함 → 실기기 테스트 필요
+- 12-05 동기화 테스트 41개 (별도 스크립트, **가짜 GitHub API + iPhone/Mac 두 브라우저**): 잘못된 토큰·없는 저장소·읽기 전용 토큰·형식 오류 안내, 연결 시 파일 생성, 일시정지 → 저장소 반영·커밋 메시지, 변경 없으면 커밋 안 함, 다른 기기에서 최근 파일 안내·배너·이어 읽기, 열어 둔 문서가 다른 기기 위치로 이동, 충돌(409) 후 재시도·합치기, 삭제 전파·되살아나지 않음, 오프라인 실패 표시·복구, 위치 링크(열린 탭 붙여넣기·새로 열기)·공유, 화면 어둡게(한 번 탭 유지·두 번 탭·Esc), 연결 해제 후 요청 없음
+- 엔진별 106개 모두 통과 (Chrome, WebKit)
+- 한계: 실제 음성 엔진·iOS 정책(자동 재생, 쉼 타이머 뒤 재생, 백그라운드, Wake Lock), 기기별 음성 목록, **실제 GitHub API 연동**, Handoff로 주소 `#` 뒤가 넘어가는지는 확인하지 못함 → 실기기 테스트 필요
 - 테스트 스크립트는 저장소에 포함하지 않음 (임시 스크립트)
 
 #### 6-2. 실기기 테스트 (iPhone)
@@ -294,6 +349,10 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 | 홈 화면 이동 후 복귀 → 재개 | [ ] | [ ] |
 | 홈 화면에 추가한 웹앱에서 동작 | [ ] | [ ] |
 | 대용량 PDF (10MB+, 100쪽+) 메모리 안정 | [ ] | [ ] |
+| 동기화 연결 (실제 GitHub 저장소·토큰) | [ ] | [ ] |
+| iPhone ↔ Mac 이어 읽기 (동기화) | [ ] | [ ] |
+| 위치 공유 링크 / Handoff로 이어 읽기 | [ ] | [ ] |
+| 화면 어둡게 상태에서 읽기 계속 · 두 번 탭 복귀 | [ ] | [ ] |
 | 영어 문장은 영어 음성, 한국어 문장은 한국어 음성 | [ ] | [ ] |
 
 #### 6-3. 배포
@@ -309,9 +368,11 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 mobilePDF/
 ├── README.md
 ├── 99_작업일지.md            # 작업 일지
+├── .gitignore                 # security/ 제외 (토큰 등)
 ├── docs/
 │   ├── 00_pdf리딩웹개발.md    # 조사 보고서
-│   └── 01_dev_plan.md         # 개발 계획서 (본 파일)
+│   ├── 01_dev_plan.md         # 개발 계획서 (본 파일)
+│   └── 02_github_sync.md      # GitHub 저장소 동기화 (앱 공용)
 └── pdf-reader/
     └── index.html             # 결과물 (HTML + CSS + JS 단일 파일)
 ```
@@ -328,7 +389,11 @@ mobilePDF/
 | 음성 설정 | `loadVoices()`, `refreshVoices()`, `chooseVoice()`, `fillVoiceSelect()`, `makeUtterance()`, `previewVoice()`, `loadSettings()`, `saveSettings()`, `resetVoiceSettings()` |
 | 탐색 | `goToPage()`, `onSentenceTap()` |
 | 화면·백그라운드 | `requestWakeLock()`, `releaseWakeLock()`, `onVisibilityChange()` |
-| 이어 읽기 | `savePosition()`, `restoreSavedPosition()`, `renderLastReadHint()`, `pruneSavedPositions()` |
+| 이어 읽기 | `savePosition()`, `restoreSavedPosition()`, `renderLastReadHint()`, `pruneSavedPositions()`, `clearPosition()`, `markDeleted()` |
+| 위치 링크 | `updateHash()`, `clearHash()`, `importHashPosition()`, `onHashChange()`, `sharePosition()` |
+| 동기화 모듈 (재사용) | `GHSync.getConfig/setConfig/enabled/checkRepo/readJSON/writeJSON/update` |
+| 동기화 (이 앱) | `syncNow()`, `requestSync()`, `syncOnce()`, `localEntries()`, `mergeEntries()`, `applyLocal()`, `onSyncDone()`, `connectSync()`, `disconnectSync()`, `renderSync()` |
+| 화면 어둡게 | `enterDarkMode()`, `exitDarkMode()`, `onDarkTap()` |
 
 ---
 
@@ -380,7 +445,7 @@ lock.release();
 | Phase 2 | PDF 텍스트 추출 | 2일 | 구현 완료 · 실기기 검증 대기 |
 | Phase 3 | 음성 읽기 | 2일 | 구현 완료 · 실기기 검증 대기 |
 | Phase 4 | UX 개선 (12-05 음성 설정 추가) | 2일 | 구현 완료 · 실기기 검증 대기 |
-| Phase 5 | 읽기 위치 이어 읽기 | 1일 | 구현 완료 · 실기기 검증 대기 |
+| Phase 5 | 읽기 위치 이어 읽기 (12-05 기기 간 동기화·위치 링크 추가) | 1일 | 구현 완료 · 실기기 검증 대기 |
 | Phase 6 | 테스트 및 배포 | 2일 | 데스크톱 확인 완료 · 실기기 테스트·배포 미진행 |
 | **합계** | | **10일** | |
 
@@ -404,6 +469,10 @@ lock.release();
 | 한글·영어 섞인 조각 | 영어 단어를 한국어 음성으로 읽음 | 알려진 제약. 영어만 있는 조각만 영어 음성 |
 | localStorage 저장 실패 | 이어 읽기 안 됨 | 저장 실패는 무시하고 읽기는 계속. 최근 30개 파일만 보관 |
 | 같은 이름·같은 크기의 다른 파일 | 위치가 섞일 수 있음 | 드문 경우로 보고 허용 (전체 해시는 대용량에서 비용 큼) |
+| 동기화 토큰 유출 | `app-data` 저장소 읽기·쓰기 가능 | 토큰 범위를 그 저장소·Contents로 제한, 이 사이트에 외부 스크립트를 넣지 않음, 유출 시 GitHub에서 토큰 삭제 |
+| 토큰 만료 | 동기화 실패 | 상태에 원인 표시, 새 토큰으로 다시 연결. 읽기·기기 안 저장은 계속 |
+| 두 기기 동시 저장 | 한쪽 내용 유실 | 409/422면 다시 읽어 합친 뒤 저장 (최대 3회) |
+| 다른 기기에서 파일명·크기가 다른 PDF | 이어 읽기 안 됨 | iCloud Drive의 같은 파일을 쓰도록 안내 |
 
 ---
 
@@ -420,13 +489,14 @@ lock.release();
 - [ ] 모바일 Safari에서 전체 흐름 정상 동작
 - [ ] 앱을 다시 열고 같은 파일을 선택하면 지난번 읽던 문장부터 이어 읽기
 - [ ] 음성(여성/남성)·속도·음높이·쉼 설정이 반영되고 유지됨, 영어 문장은 영어 음성으로 읽음
+- [ ] iPhone에서 읽던 위치를 Mac에서 이어 읽기 (동기화 또는 위치 링크)
 
 ---
 
 ## 9. 다음 액션
 
-1. HTTPS 호스팅 (예: GitHub Pages) 설정
-2. iPhone 실기기 테스트 (§6-2 체크리스트), 결과를 작업일지에 기록
+1. 변경분 푸시 → GitHub Pages(`https://ochjjy.github.io/mobilePDFReader/pdf-reader/`)에서 확인
+2. iPhone·Mac 실기기 테스트 (§6-2 체크리스트, 동기화 연결 포함), 결과를 작업일지에 기록
 3. 실기기 결과에 따라 보완: 음성 자동 넘김·쉼 뒤 이어 읽기 끊김, 음성 목록, Wake Lock 동작, 홈 화면 웹앱 동작
 4. 백그라운드 재생이 꼭 필요하면 방식 결정: 클라우드 TTS + 오디오 / 네이티브 앱 (조사 보고서 §2.4)
 5. 필요 시 검토: 텍스트 IndexedDB 저장(파일 재선택 없이 이어 읽기)
