@@ -324,15 +324,44 @@
     .ctrl-btn.danger { background: var(--danger); color: #fff; }
     .ctrl-btn.hidden { display: none; }
 
-    /* Speed slider */
-    .speed-control {
+    /* Voice settings */
+    .setting-row,
+    .slider-row {
       display: flex;
       align-items: center;
       gap: 10px;
-      margin-top: 10px;
+      margin-top: 12px;
     }
-    .speed-control input[type="range"] {
+    .setting-label {
+      flex: 0 0 74px;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+    .setting-row select {
       flex: 1;
+      min-width: 0;
+      font-size: 16px; /* 16px 미만이면 iOS가 포커스 때 화면을 확대함 */
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+    .check-row input {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--primary);
+    }
+    .slider-row input[type="range"] {
+      flex: 1;
+      min-width: 0;
       height: 24px;
       -webkit-appearance: none;
       appearance: none;
@@ -340,7 +369,7 @@
       border-radius: 12px;
       outline: none;
     }
-    .speed-control input[type="range"]::-webkit-slider-thumb {
+    .slider-row input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       width: 26px;
       height: 26px;
@@ -349,12 +378,12 @@
       cursor: pointer;
       box-shadow: 0 1px 4px rgba(0,0,0,0.25);
     }
-    .speed-value {
-      font-size: 15px;
+    .slider-value {
+      font-size: 14px;
       font-weight: 700;
       color: var(--primary);
-      min-width: 42px;
-      text-align: center;
+      min-width: 48px;
+      text-align: right;
     }
 
     /* Page dots */
@@ -525,13 +554,58 @@
             <span>중단</span>
           </button>
         </div>
-        <div class="speed-control">
-          <span style="font-size:13px;color:var(--text-secondary);">0.5x</span>
-          <input type="range" id="speedSlider" min="0.5" max="2.5" step="0.1" value="1.0">
-          <span class="speed-value" id="speedValue">1.0x</span>
-          <span style="font-size:13px;color:var(--text-secondary);">2.5x</span>
+        <div class="hint">문장을 탭하면 그 문장부터 읽습니다.
+화면을 끄거나 다른 앱으로 가면 읽기가 멈춥니다 (iOS 제한).
+읽는 동안에는 화면이 자동으로 꺼지지 않게 합니다.</div>
+      </div>
+
+      <!-- Voice Settings (첫 화면에서도 보임) -->
+      <div class="section" id="voiceSection">
+        <h2>🔊 음성 설정</h2>
+        <div class="setting-row">
+          <span class="setting-label">한국어 음성</span>
+          <select id="koVoiceSelect" aria-label="한국어 음성"></select>
         </div>
-        <div class="hint">문장을 탭하면 그 문장부터 읽습니다</div>
+        <div class="setting-row">
+          <span class="setting-label">영어 음성</span>
+          <select id="enVoiceSelect" aria-label="영어 음성"></select>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="autoEnToggle">
+          <span>영어 문장은 영어 음성(원어민)으로 읽기</span>
+        </label>
+        <div class="slider-row">
+          <span class="setting-label">속도</span>
+          <input type="range" id="speedSlider" min="0.5" max="2.5" step="0.1" value="1.0" aria-label="속도">
+          <span class="slider-value" id="speedValue">1.0x</span>
+        </div>
+        <div class="slider-row">
+          <span class="setting-label">음높이(톤)</span>
+          <input type="range" id="pitchSlider" min="0.5" max="2" step="0.1" value="1.0" aria-label="음높이">
+          <span class="slider-value" id="pitchValue">1.0</span>
+        </div>
+        <div class="slider-row">
+          <span class="setting-label">쉼표 쉼</span>
+          <input type="range" id="commaSlider" min="0" max="1.5" step="0.1" value="0.3" aria-label="쉼표 뒤 쉬는 시간">
+          <span class="slider-value" id="commaValue">0.3초</span>
+        </div>
+        <div class="slider-row">
+          <span class="setting-label">문장 끝 쉼</span>
+          <input type="range" id="sentSlider" min="0" max="2" step="0.1" value="0.6" aria-label="문장 끝 쉬는 시간">
+          <span class="slider-value" id="sentValue">0.6초</span>
+        </div>
+        <div class="controls" style="margin-top:14px;">
+          <button class="ctrl-btn" id="btnPreview" onclick="previewVoice()">
+            <span class="icon">🔈</span>
+            <span>미리 듣기</span>
+          </button>
+          <button class="ctrl-btn" onclick="resetVoiceSettings()">
+            <span class="icon">↺</span>
+            <span>기본값</span>
+          </button>
+        </div>
+        <div class="hint">바꾼 설정은 다음 문장부터 적용됩니다.
+남성·고음질 음성이 없으면: iPhone 설정 › 손쉬운 사용 › 읽기 및 말하기 › 음성에서 내려받은 뒤 이 페이지를 새로고침하세요.</div>
       </div>
 
       <!-- Settings -->
@@ -571,11 +645,15 @@
        PDF 리딩 웹앱
        - 지원 환경: iOS / Safari 16.4 이상 (pdf.js legacy 빌드 기준)
        - PDF 텍스트 추출: pdf.js (CDN에서 동적 로드 → 인터넷 연결 필요)
-       - 음성 읽기: SpeechSynthesis, 문장 단위 utterance
+       - 음성 읽기: SpeechSynthesis. 문장을 쉼표에서 나눈 조각 하나 = utterance 하나
          · 지금 읽는 문장을 정확히 하이라이트
-         · 일시정지/재개/이어 읽기를 문장 단위로 처리
+         · 쉼표·문장 끝에서 설정한 시간만큼 더 쉼
+         · 영어 조각은 영어 음성으로 읽음
+         · 일시정지/재개/이어 읽기를 문장(조각) 단위로 처리
+       - 음성 설정: 음성 선택(여성/남성), 속도, 음높이, 쉼 → localStorage에 저장
        - 읽기 위치: localStorage (파일명 + 파일 크기 기준), 문장 단위 저장
        - 화면 꺼짐 방지: Screen Wake Lock (지원 브라우저 + HTTPS에서만)
+       - 백그라운드·화면 잠금 중 읽기는 불가 (iOS Safari가 웹페이지의 음성·스크립트를 멈춤)
        ============================================================ */
 
     // ===================== 설정 =====================
@@ -588,6 +666,52 @@
     const MAX_SAVED_FILES = 30;             // 저장해 둘 읽기 위치 최대 개수
     const DEFAULT_SUB = 'PDF 파일을 선택하면 음성이 읽어줍니다';
 
+    const SETTINGS_KEY = 'pdf_settings';    // 음성 설정 저장 키
+    const DEFAULT_SETTINGS = {
+      rate: 1.0,          // 속도
+      pitch: 1.0,         // 음높이(톤)
+      commaPause: 0.3,    // 쉼표 뒤에 더 쉬는 시간(초)
+      sentPause: 0.6,     // 문장 끝에서 더 쉬는 시간(초)
+      autoEn: true,       // 영어 문장은 영어 음성으로
+      koVoice: '',        // 고른 한국어 음성 (voiceURI, '' = 자동)
+      enVoice: '',        // 고른 영어 음성
+      autoScroll: true,
+    };
+
+    // 슬라이더 ↔ 설정 값
+    const SLIDERS = [
+      { key: 'rate',       input: 'speedSlider', out: 'speedValue', fmt: v => v.toFixed(1) + 'x' },
+      { key: 'pitch',      input: 'pitchSlider', out: 'pitchValue', fmt: v => v.toFixed(1) },
+      { key: 'commaPause', input: 'commaSlider', out: 'commaValue', fmt: v => v.toFixed(1) + '초' },
+      { key: 'sentPause',  input: 'sentSlider',  out: 'sentValue',  fmt: v => v.toFixed(1) + '초' },
+    ];
+
+    // Web Speech API는 음성의 성별을 알려주지 않는다 → Apple 음성 이름으로 구분 (모르는 음성은 '기타')
+    const VOICE_GENDER = {
+      // 한국어
+      yuna: 'F', sora: 'F', jina: 'F', nuri: 'F', suhyun: 'F', minji: 'F', minsu: 'M', jinsoo: 'M',
+      // 여러 언어 공통 음성 (iOS 17+)
+      eddy: 'M', flo: 'F', grandma: 'F', grandpa: 'M', reed: 'M', rocko: 'M', sandy: 'F', shelley: 'F',
+      // 영어
+      samantha: 'F', ava: 'F', allison: 'F', susan: 'F', zoe: 'F', nicky: 'F', joelle: 'F', noelle: 'F',
+      kathy: 'F', vicki: 'F', victoria: 'F', agnes: 'F', princess: 'F',
+      alex: 'M', fred: 'M', tom: 'M', evan: 'M', nathan: 'M', aaron: 'M', ralph: 'M', junior: 'M',
+      albert: 'M', bruce: 'M',
+      daniel: 'M', arthur: 'M', oliver: 'M', martha: 'F', serena: 'F', kate: 'F', stephanie: 'F',
+      karen: 'F', catherine: 'F', matilda: 'F', gordon: 'M', lee: 'M',
+      moira: 'F', tessa: 'F', fiona: 'F', veena: 'F', isha: 'F', sangeeta: 'F', rishi: 'M',
+    };
+    // 책 읽기에 맞지 않는 효과음 음성은 목록에서 뺀다
+    const NOVELTY_VOICES = ['bad news', 'bahh', 'bells', 'boing', 'bubbles', 'cellos', 'good news',
+      'jester', 'organ', 'pipe organ', 'superstar', 'trinoids', 'whisper', 'wobble', 'zarvox',
+      'deranged', 'hysterical'];
+    const REGION_NAMES = { US: '미국', GB: '영국', AU: '호주', IE: '아일랜드', ZA: '남아공',
+      IN: '인도', NZ: '뉴질랜드', CA: '캐나다', SG: '싱가포르' };
+    const PREVIEW_TEXT = {
+      ko: '안녕하세요. 이 목소리로, 문서를 읽어 드립니다.',
+      en: 'Hello. English sentences will be read like this.',
+    };
+
     const synth = window.speechSynthesis || null;
 
     // ===================== 전역 상태 =====================
@@ -596,6 +720,9 @@
       totalPdfPages: 0,   // PDF 전체 쪽 수 (텍스트 없는 쪽 포함)
       pageIdx: 0,         // S.pages 인덱스
       sentIdx: 0,         // 현재 페이지에서 (다음에) 읽을 문장 인덱스
+      unitIdx: 0,         // 현재 문장에서 (다음에) 읽을 조각 인덱스
+      units: null,        // 현재 문장의 조각 { page, sent, list: [{ text, lang }] }
+      gapTimer: null,     // 조각 사이 쉼 타이머
       fileName: '',
       fileKey: '',        // localStorage 키 (파일명 + 크기)
       isPlaying: false,   // 읽기 세션 진행 중 (일시정지 상태 포함)
@@ -603,8 +730,11 @@
       session: 0,         // 재생 세션 번호 — 취소된 utterance의 늦은 onend/onerror 무시용
       utter: null,        // 현재 utterance 참조 (GC로 onend가 유실되는 문제 방지)
       errorCount: 0,      // 연속 음성 오류 횟수
-      voice: null,        // 한국어 음성
-      autoScroll: true,
+      settings: Object.assign({}, DEFAULT_SETTINGS),
+      koVoices: [],       // 고를 수 있는 한국어 음성
+      enVoices: [],       // 고를 수 있는 영어 음성
+      koVoice: null,      // 사용할 한국어 음성
+      enVoice: null,      // 사용할 영어 음성
       wakeLock: null,
       wakeLockPending: false,
       loadToken: 0,       // PDF 로드 번호 — 로드 중 다른 파일을 고르면 이전 결과 무시
@@ -633,8 +763,9 @@
       readingProgressFill: $('#readingProgressFill'),
       progressLabel: $('#progressLabel'),
       readingStatus: $('#readingStatus'),
-      speedSlider: $('#speedSlider'),
-      speedValue: $('#speedValue'),
+      koVoiceSelect: $('#koVoiceSelect'),
+      enVoiceSelect: $('#enVoiceSelect'),
+      autoEnToggle: $('#autoEnToggle'),
       btnPlay: $('#btnPlay'),
       btnPause: $('#btnPause'),
       btnResume: $('#btnResume'),
@@ -650,9 +781,9 @@
 
     // ===================== 초기화 =====================
     (function init() {
-      dom.speedSlider.addEventListener('input', () => {
-        dom.speedValue.textContent = parseFloat(dom.speedSlider.value).toFixed(1) + 'x';
-      });
+      loadSettings();
+      renderSettings();
+      bindSettingsUI();
       dom.pdfInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (file) handlePDFFile(file);
@@ -670,22 +801,138 @@
       loadVoices();
     })();
 
-    // ===================== 음성 로드 =====================
-    // 음성 목록은 비동기로 채워질 수 있으므로 voiceschanged 때 다시 고른다.
+    // ===================== 음성 목록 =====================
+    // 음성 목록은 비동기로 채워질 수 있으므로 voiceschanged 때 다시 채운다.
+    // (voiceschanged가 오지 않는 iOS 버전 대비로 비어 있으면 잠시 뒤 몇 번 더 시도)
     function loadVoices() {
-      const pick = () => {
-        const voices = synth.getVoices();
-        S.voice =
-          voices.find(v => /^ko([-_]|$)/i.test(v.lang) && v.localService) ||
-          voices.find(v => /^ko([-_]|$)/i.test(v.lang)) ||
-          null;
-      };
-      pick();
+      refreshVoices();
       if (typeof synth.addEventListener === 'function') {
-        synth.addEventListener('voiceschanged', pick);
+        synth.addEventListener('voiceschanged', refreshVoices);
       } else {
-        synth.onvoiceschanged = pick;
+        synth.onvoiceschanged = refreshVoices;
       }
+      let tries = 0;
+      const retry = () => {
+        if (S.koVoices.length || S.enVoices.length || ++tries > 5) return;
+        refreshVoices();
+        setTimeout(retry, 500);
+      };
+      setTimeout(retry, 300);
+    }
+
+    function refreshVoices() {
+      const all = synth.getVoices().filter(v => NOVELTY_VOICES.indexOf(baseName(v)) < 0);
+      S.koVoices = uniqueVoices(all.filter(v => /^ko([-_]|$)/i.test(v.lang)), false);
+      S.enVoices = uniqueVoices(all.filter(v => /^en([-_]|$)/i.test(v.lang)), true);
+      S.koVoice = chooseVoice(S.koVoices, S.settings.koVoice, 'yuna', 'KR');
+      S.enVoice = chooseVoice(S.enVoices, S.settings.enVoice, 'samantha', 'US');
+      fillVoiceSelect(dom.koVoiceSelect, S.koVoices, S.koVoice, false);
+      fillVoiceSelect(dom.enVoiceSelect, S.enVoices, S.enVoice, true);
+    }
+
+    function voiceId(v) { return v.voiceURI || v.name; }
+    function normLang(lang) { return String(lang || '').replace('_', '-'); }
+    // 'Yuna (Enhanced)', 'Eddy (한국어(대한민국))' → 'yuna', 'eddy'
+    function baseName(v) { return v.name.replace(/\s*\(.*$/, '').trim().toLowerCase(); }
+    function genderOf(v) { return VOICE_GENDER[baseName(v).split(' ')[0]] || ''; }
+    function qualityOf(v) {
+      const s = v.name + ' ' + v.voiceURI;
+      return /premium/i.test(s) ? 2 : /enhanced/i.test(s) ? 1 : 0;
+    }
+
+    function voiceLabel(v, withRegion) {
+      const extra = [];
+      const q = qualityOf(v);
+      if (q) extra.push(q === 2 ? '최고 음질' : '고음질');
+      if (withRegion) {
+        const region = normLang(v.lang).split('-')[1];
+        if (region) extra.push(REGION_NAMES[region.toUpperCase()] || region);
+      }
+      const name = v.name.replace(/\s*\(.*$/, '').trim() || v.name;
+      return extra.length ? name + ' · ' + extra.join(' · ') : name;
+    }
+
+    // 이름이 같은 음성이 여러 번 나오는 경우가 있어 하나만 남긴다 (기기 내장 음성 우선)
+    function uniqueVoices(list, withRegion) {
+      const byLabel = new Map();
+      list.forEach(v => {
+        const key = voiceLabel(v, withRegion);
+        const prev = byLabel.get(key);
+        if (!prev || (!prev.localService && v.localService)) byLabel.set(key, v);
+      });
+      return Array.from(byLabel.values());
+    }
+
+    // 저장된 음성 → 기본 음성(가장 좋은 음질) → 해당 지역 내장 음성 → 아무 음성 순
+    function chooseVoice(list, savedId, preferName, region) {
+      if (savedId) {
+        const saved = list.find(v => voiceId(v) === savedId);
+        if (saved) return saved;
+      }
+      const preferred = list.filter(v => baseName(v) === preferName)
+        .sort((a, b) => qualityOf(b) - qualityOf(a))[0];
+      if (preferred) return preferred;
+      const inRegion = v => normLang(v.lang).toUpperCase().endsWith('-' + region);
+      return list.find(v => v.localService && inRegion(v)) ||
+        list.find(v => v.localService) || list[0] || null;
+    }
+
+    // 여성 / 남성 / 기타 묶음으로 표시
+    function fillVoiceSelect(select, list, current, withRegion) {
+      select.innerHTML = '';
+      if (!list.length) {
+        select.add(new Option('기기 기본 음성', ''));
+        select.disabled = true;
+        return;
+      }
+      select.disabled = false;
+      [['F', '여성'], ['M', '남성'], ['', '기타']].forEach(([g, title]) => {
+        const items = list.filter(v => genderOf(v) === g)
+          .sort((a, b) => voiceLabel(a, withRegion).localeCompare(voiceLabel(b, withRegion)));
+        if (!items.length) return;
+        const group = document.createElement('optgroup');
+        group.label = title;
+        items.forEach(v => group.appendChild(new Option(voiceLabel(v, withRegion), voiceId(v))));
+        select.appendChild(group);
+      });
+      select.value = current ? voiceId(current) : '';
+    }
+
+    function onVoiceChange(lang) {
+      const select = lang === 'en' ? dom.enVoiceSelect : dom.koVoiceSelect;
+      const list = lang === 'en' ? S.enVoices : S.koVoices;
+      const voice = list.find(v => voiceId(v) === select.value) || null;
+      if (lang === 'en') {
+        S.enVoice = voice;
+        S.settings.enVoice = select.value;
+      } else {
+        S.koVoice = voice;
+        S.settings.koVoice = select.value;
+      }
+      saveSettings();
+      if (!(S.isPlaying && !S.isPaused)) previewVoice(lang); // 읽는 중이 아니면 바로 들려줌
+    }
+
+    // 조각 하나를 읽을 utterance — 언어별 음성 + 현재 속도·음높이
+    function makeUtterance(text, lang) {
+      const utt = new SpeechSynthesisUtterance(text);
+      const voice = lang === 'en' ? S.enVoice : S.koVoice;
+      utt.lang = voice ? normLang(voice.lang) : (lang === 'en' ? 'en-US' : 'ko-KR');
+      if (voice) utt.voice = voice;
+      utt.rate = S.settings.rate;
+      utt.pitch = S.settings.pitch;
+      return utt;
+    }
+
+    // 미리 듣기 — 읽는 중이면 일시정지하고 들려준다 (버튼 탭 = 사용자 제스처)
+    function previewVoice(only) {
+      if (!synth) return;
+      if (S.isPlaying && !S.isPaused) handlePause();
+      S.session++;
+      clearGap();
+      hardCancel();
+      const langs = only ? [only] : (S.settings.autoEn ? ['ko', 'en'] : ['ko']);
+      langs.forEach(lang => synth.speak(makeUtterance(PREVIEW_TEXT[lang], lang)));
     }
 
     // ===================== PDF 파일 처리 =====================
@@ -831,11 +1078,48 @@
       return chunks;
     }
 
+    // ===================== 읽기 조각 (쉼표 · 언어) =====================
+    // 문장을 쉼표 뒤에서 나눠 조각 사이에 쉼을 넣고, 조각마다 언어를 판별해 영어는 영어 음성으로 읽는다.
+    const HANGUL = /[ㄱ-ㆎ가-힣]/;
+    const SENTENCE_END = /[.!?。！？…]["'”’)\]]*$/;
+
+    function buildUnits(sentence) {
+      // 숫자 1,000처럼 뒤에 공백이 없는 쉼표에서는 나누지 않는다.
+      // 공백은 조각에 남겨 두어 다시 합칠 때 원문 그대로 이어지게 한다.
+      const parts = sentence.replace(/([,;](?=\s)|[，、；])/g, '$1\u0000').split('\u0000');
+      const units = [];
+      parts.forEach(part => {
+        if (!part.trim()) return;
+        const last = units[units.length - 1];
+        // 글자·숫자 없는 조각(문장부호만)은 따로 읽지 않고 앞 조각에 붙인다
+        if (last && !/[\p{L}\p{N}]/u.test(part)) { last.raw += part; return; }
+        const lang = detectLang(part);
+        // 쉼표 쉼이 0이면 같은 언어 조각은 다시 합쳐 한 번에 읽는다 (억양이 더 자연스러움)
+        if (last && last.lang === lang && S.settings.commaPause === 0) last.raw += part;
+        else units.push({ raw: part, lang: lang });
+      });
+      if (!units.length) units.push({ raw: sentence, lang: detectLang(sentence) });
+      return units.map(u => ({ text: u.raw.trim(), lang: u.lang }));
+    }
+
+    // 한글이 없고 영어 글자가 있으면 영어. 한글과 섞인 조각은 한국어 음성으로 읽는다.
+    function detectLang(text) {
+      if (!S.settings.autoEn || HANGUL.test(text)) return 'ko';
+      return (text.match(/[A-Za-z]/g) || []).length >= 2 ? 'en' : 'ko';
+    }
+
+    // 조각을 읽은 뒤 더 쉴 시간(초): 문장 중간 = 쉼표 쉼, 문장 끝 = 문장 끝 쉼
+    function gapAfter(units, uIdx, sentence) {
+      if (uIdx < units.length - 1) return S.settings.commaPause;
+      return SENTENCE_END.test(sentence) ? S.settings.sentPause : S.settings.commaPause;
+    }
+
     // ===================== 페이지 표시 =====================
     function showPage(idx) {
       if (idx < 0 || idx >= S.pages.length) return;
       S.pageIdx = idx;
       S.sentIdx = 0;
+      S.unitIdx = 0;
 
       const page = S.pages[idx];
       dom.textContent.innerHTML = page.sentences
@@ -876,7 +1160,7 @@
       dom.resumeSection.classList.add('hidden');
       showPage(idx);
       if (wasReading) {
-        startReading(idx, 0);
+        startReading(idx, 0, 0);
       } else {
         savePosition();
         setReadingStatus('준비됨');
@@ -894,7 +1178,7 @@
         spans[i].classList.toggle('read', i < idx);
       }
       const el = spans[idx];
-      if (el && scroll !== false && S.autoScroll) {
+      if (el && scroll !== false && S.settings.autoScroll) {
         // 텍스트 영역 안에서만 스크롤 (scrollIntoView는 바깥 화면까지 움직임)
         const box = dom.textContent;
         box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2) });
@@ -904,7 +1188,7 @@
     function onSentenceTap(e) {
       const el = e.target.closest('.sentence');
       if (!el) return;
-      startReading(S.pageIdx, Number(el.dataset.idx));
+      startReading(S.pageIdx, Number(el.dataset.idx), 0);
     }
 
     // ===================== 진행률 =====================
@@ -924,27 +1208,30 @@
     }
 
     // ===================== 음성 읽기 (핵심) =====================
-    // 문장 하나 = utterance 하나. onend에서 다음 문장을 읽는다.
+    // 조각(문장을 쉼표에서 나눈 것) 하나 = utterance 하나. onend에서 쉼을 둔 뒤 다음 조각을 읽는다.
     // · 하이라이트가 실제 읽는 문장과 정확히 일치
     // · 긴 utterance에서 iOS가 멈추거나 onend가 안 오는 문제를 피함
-    // · 일시정지는 cancel + 위치 기억 → 재개 시 그 문장부터 다시 읽음
+    // · 일시정지는 cancel + 위치 기억 → 재개 시 그 조각부터 다시 읽음
     //   (speechSynthesis.pause/resume은 브라우저별로 동작이 불안정)
 
     function handlePlay() {
-      startReading(S.pageIdx, S.sentIdx);
+      startReading(S.pageIdx, S.sentIdx, S.unitIdx);
     }
 
-    function startReading(pageIdx, sentIdx) {
+    function startReading(pageIdx, sentIdx, unitIdx) {
       if (!S.pages.length) return;
       if (!synth) {
         showError('이 브라우저는 음성 읽기(SpeechSynthesis)를 지원하지 않습니다.');
         return;
       }
       S.session++;
+      clearGap();
       hardCancel();
       dom.resumeSection.classList.add('hidden');
       if (pageIdx !== S.pageIdx) showPage(pageIdx);
       S.sentIdx = Math.max(0, sentIdx || 0);
+      S.unitIdx = Math.max(0, unitIdx || 0);
+      S.units = null; // 일시정지 중 바뀐 설정으로 조각을 다시 만든다
       S.isPlaying = true;
       S.isPaused = false;
       S.errorCount = 0;
@@ -972,16 +1259,31 @@
 
       const session = S.session;
       const idx = S.sentIdx;
-      const utt = new SpeechSynthesisUtterance(page.sentences[idx]);
-      utt.lang = 'ko-KR';
-      if (S.voice) utt.voice = S.voice;
-      utt.rate = parseFloat(dom.speedSlider.value); // 속도 변경은 다음 문장부터 반영
+      const sentence = page.sentences[idx];
+      // 조각은 문장을 시작할 때 만든다 → 쉼·언어 설정 변경은 다음 문장부터 반영 (조각 번호가 어긋나지 않게)
+      if (!S.units || S.units.page !== S.pageIdx || S.units.sent !== idx) {
+        S.units = { page: S.pageIdx, sent: idx, list: buildUnits(sentence) };
+      }
+      const units = S.units.list;
+      const uIdx = Math.min(S.unitIdx, units.length - 1);
+      const unit = units[uIdx];
+      const utt = makeUtterance(unit.text, unit.lang); // 음성·속도·음높이는 다음 조각부터 반영
+
+      const advance = () => {
+        if (uIdx < units.length - 1) {
+          S.unitIdx = uIdx + 1;
+        } else {
+          S.sentIdx = idx + 1;
+          S.unitIdx = 0;
+        }
+      };
 
       utt.onend = () => {
         if (session !== S.session) return; // 취소된 utterance
         S.errorCount = 0;
-        S.sentIdx = idx + 1;
-        speakCurrent();
+        const gap = gapAfter(units, uIdx, sentence);
+        advance();
+        scheduleNext(gap, session);
       };
 
       utt.onerror = (e) => {
@@ -1004,7 +1306,7 @@
           setReadingStatus('음성 오류로 중단됨 (' + e.error + ')');
           return;
         }
-        S.sentIdx = idx + 1; // 문제 문장은 건너뜀
+        advance(); // 문제 조각은 건너뜀
         speakCurrent();
       };
 
@@ -1015,6 +1317,26 @@
       synth.speak(utt);
     }
 
+    // 쉼(초)을 둔 뒤 다음 조각을 읽는다. 쉼이 0이면 바로 이어 읽는다.
+    function scheduleNext(sec, session) {
+      clearGap();
+      if (!(sec > 0)) {
+        speakCurrent();
+        return;
+      }
+      S.gapTimer = setTimeout(() => {
+        S.gapTimer = null;
+        if (session === S.session) speakCurrent();
+      }, sec * 1000);
+    }
+
+    function clearGap() {
+      if (S.gapTimer) {
+        clearTimeout(S.gapTimer);
+        S.gapTimer = null;
+      }
+    }
+
     function finishAll() {
       stopReading();
       const page = S.pages[S.pageIdx];
@@ -1022,6 +1344,7 @@
       highlightSentence(S.sentIdx, false); // 모든 문장 '읽음' 표시
       updateProgress();                    // 100%
       S.sentIdx = 0;
+      S.unitIdx = 0;
       clearPosition(S.fileKey);            // 다 읽은 파일은 위치 삭제
       setReadingStatus('읽기 완료! 🎉');
     }
@@ -1031,6 +1354,7 @@
       if (!S.isPlaying || S.isPaused) return;
       S.session++;
       S.isPaused = true;
+      clearGap();
       hardCancel();
       releaseWakeLock();
       savePosition();
@@ -1040,12 +1364,13 @@
 
     function handleResume() {
       if (!S.isPaused) return;
-      startReading(S.pageIdx, S.sentIdx);
+      startReading(S.pageIdx, S.sentIdx, S.unitIdx);
     }
 
     function handleStop() {
       stopReading();
       S.sentIdx = 0;
+      S.unitIdx = 0;
       highlightSentence(-1, false);
       savePosition(); // 페이지는 기억 (문장은 처음으로)
       updateProgress();
@@ -1056,6 +1381,7 @@
       S.session++;
       S.isPlaying = false;
       S.isPaused = false;
+      clearGap();
       hardCancel();
       releaseWakeLock();
       updatePlayPauseUI();
@@ -1069,11 +1395,15 @@
     }
 
     // ===================== 백그라운드 / 화면 잠금 =====================
-    // iOS Safari는 백그라운드·화면 잠금 시 음성을 멈춘다.
+    // iOS Safari는 백그라운드·화면 잠금 시 웹페이지의 음성과 스크립트를 멈춘다 (웹에서 우회할 방법 없음).
     // 돌아왔을 때 음성이 끊겨 있으면 일시정지 상태로 바꿔 '재개'로 이어 읽게 한다.
     function onVisibilityChange() {
       if (document.visibilityState !== 'visible') return;
       if (!synth || !S.isPlaying || S.isPaused) return;
+      if (S.gapTimer) {
+        requestWakeLock(); // 조각 사이 쉬는 중 → 곧 다음 조각을 읽음
+        return;
+      }
       if (synth.paused || !(synth.speaking || synth.pending)) {
         handlePause();
         setReadingStatus('음성이 끊겨 일시정지됨 · 재개를 누르세요');
@@ -1150,7 +1480,7 @@
 
     // '이어 읽기' 버튼 — 탭 이벤트 안에서 바로 읽기 시작 (iOS는 사용자 제스처 없이 음성 재생 불가)
     function resumeFromSaved() {
-      startReading(S.pageIdx, S.sentIdx);
+      startReading(S.pageIdx, S.sentIdx, 0);
     }
 
     function restartFromBeginning() {
@@ -1253,6 +1583,8 @@
       S.totalPdfPages = 0;
       S.pageIdx = 0;
       S.sentIdx = 0;
+      S.unitIdx = 0;
+      S.units = null;
       S.fileName = '';
       S.fileKey = '';
       dom.textContent.innerHTML = '';
@@ -1278,9 +1610,62 @@
     }
 
     // ===================== 설정 =====================
+    function loadSettings() {
+      const saved = readJSON(SETTINGS_KEY) || {};
+      const s = Object.assign({}, DEFAULT_SETTINGS);
+      Object.keys(DEFAULT_SETTINGS).forEach(k => {
+        if (typeof saved[k] === typeof DEFAULT_SETTINGS[k]) s[k] = saved[k];
+      });
+      SLIDERS.forEach(sl => { // 슬라이더 범위 밖 값은 범위 안으로
+        const el = document.getElementById(sl.input);
+        s[sl.key] = Math.min(parseFloat(el.max), Math.max(parseFloat(el.min), s[sl.key]));
+      });
+      S.settings = s;
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings));
+      } catch (e) {}
+    }
+
+    function renderSettings() {
+      SLIDERS.forEach(sl => {
+        document.getElementById(sl.input).value = S.settings[sl.key];
+        document.getElementById(sl.out).textContent = sl.fmt(S.settings[sl.key]);
+      });
+      dom.autoEnToggle.checked = S.settings.autoEn;
+      dom.autoScrollLabel.textContent = '자동 스크롤: ' + (S.settings.autoScroll ? 'ON' : 'OFF');
+    }
+
+    function bindSettingsUI() {
+      SLIDERS.forEach(sl => {
+        const el = document.getElementById(sl.input);
+        el.addEventListener('input', () => {
+          S.settings[sl.key] = parseFloat(el.value);
+          document.getElementById(sl.out).textContent = sl.fmt(S.settings[sl.key]);
+          saveSettings();
+        });
+      });
+      dom.autoEnToggle.addEventListener('change', () => {
+        S.settings.autoEn = dom.autoEnToggle.checked;
+        saveSettings();
+      });
+      dom.koVoiceSelect.addEventListener('change', () => onVoiceChange('ko'));
+      dom.enVoiceSelect.addEventListener('change', () => onVoiceChange('en'));
+    }
+
+    function resetVoiceSettings() {
+      S.settings = Object.assign({}, DEFAULT_SETTINGS, { autoScroll: S.settings.autoScroll });
+      saveSettings();
+      renderSettings();
+      if (synth) refreshVoices();
+    }
+
     function toggleAutoScroll() {
-      S.autoScroll = !S.autoScroll;
-      dom.autoScrollLabel.textContent = '자동 스크롤: ' + (S.autoScroll ? 'ON' : 'OFF');
+      S.settings.autoScroll = !S.settings.autoScroll;
+      dom.autoScrollLabel.textContent = '자동 스크롤: ' + (S.settings.autoScroll ? 'ON' : 'OFF');
+      saveSettings();
     }
 
     function clearAllPositions() {

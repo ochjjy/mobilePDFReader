@@ -8,6 +8,7 @@
 > **개정 이력**
 > - 2026-11-30: 초안
 > - 2026-12-04: 조사 보고서 정정 반영 (WebKit PDFDocument 삭제 → pdf.js 단일화, 지원 범위 iOS 16.4+), 문장 단위 읽기 구조로 변경, 이어 읽기 방식 확정, Phase 번호·일정·성공 기준 정리. 코드 조각은 설계 결정을 설명하는 데 필요한 것만 남기고, 실제 코드는 index.html의 함수명으로 안내
+> - 2026-12-05: 음성 설정 추가 (음성 선택 여성/남성, 음높이, 쉼표·문장 끝 쉼, 영어 문장 영어 음성), 백그라운드 재생 불가 조사 결과 반영
 
 ---
 
@@ -22,9 +23,10 @@
 | 1 | PDF 파일 선택 | Files 앱 다운로드 폴더 / iCloud Drive에서 PDF 선택 |
 | 2 | PDF 텍스트 추출 | pdf.js로 페이지별 텍스트 추출, 문장 단위로 분할 |
 | 3 | 음성 읽기 | 문장 단위로 읽고, 지금 읽는 문장을 하이라이트 |
-| 4 | 재생 제어 | 읽기 / 일시정지 / 재개 / 중단, 속도 조절 |
+| 4 | 재생 제어 | 읽기 / 일시정지 / 재개 / 중단 |
 | 5 | 진행률 표시 | 현재 쪽 / 전체 쪽, 진행 막대 |
 | 6 | 이어 읽기 | 같은 PDF를 다시 선택하면 지난번 읽던 문장부터 이어 읽기 |
+| 7 | 음성 설정 | 음성 선택(여성/남성), 속도, 음높이, 쉼표·문장 끝 쉼, 영어 문장은 영어 음성 |
 
 ### 1.3 제약사항
 - 결과물은 **단일 HTML 파일** (`pdf-reader/index.html`)
@@ -40,7 +42,7 @@
 | 영역 | 기술 | 선택 이유 |
 |------|------|-----------|
 | PDF 추출 | pdf.js 5.7.284 **legacy 빌드** | 웹에서 쓸 수 있는 PDF 파서. legacy 빌드가 Safari 16.4+ 대상 |
-| 음성 읽기 | SpeechSynthesis, **문장 단위 utterance** | 정확한 하이라이트, 문장 단위 일시정지·이어 읽기 |
+| 음성 읽기 | SpeechSynthesis, **조각 단위 utterance** (문장을 쉼표에서 나눔) | 정확한 하이라이트, 문장 단위 일시정지·이어 읽기, 쉼·언어별 음성 |
 | 파일 선택 | `<input type="file">` | iOS Safari 유일한 파일 선택 방법 |
 | 위치 저장 | localStorage | 단순, 오프라인 |
 | 화면 꺼짐 방지 | Screen Wake Lock API | 읽는 동안 자동 잠금 방지 (Safari 16.4+, HTTPS) |
@@ -131,13 +133,13 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 
 #### 3-1. 문장 단위 읽기 구조 — `startReading()`, `speakCurrent()`
 ```
-[읽기 탭] → startReading(쪽, 문장)
-              └→ speakCurrent(): 하이라이트 → 위치 저장 → speak(문장)
-                     └→ onend: 다음 문장 → speakCurrent()
+[읽기 탭] → startReading(쪽, 문장, 조각)
+              └→ speakCurrent(): 문장을 조각으로 나눔(buildUnits) → 하이라이트 → 위치 저장 → speak(조각)
+                     └→ onend: 쉼(scheduleNext) → 다음 조각 또는 다음 문장 → speakCurrent()
                               (쪽 끝이면 다음 쪽, 마지막 쪽 끝이면 finishAll())
 ```
 - 첫 `speak()`는 탭 핸들러 안에서 **동기적으로** 호출 (iOS 자동 재생 정책)
-- 한국어 음성: `voiceschanged` 때 `lang`이 `ko`로 시작하는 음성 선택 (`loadVoices()`)
+- 조각 = 문장을 쉼표 뒤에서 나눈 것 (2026-12-05). 하이라이트·위치 저장은 문장 단위 그대로. 자세한 내용은 4-1
 - utterance 참조를 보관(`S.utter`) → 가비지 컬렉션으로 `onend`가 사라지는 문제 방지
 
 #### 3-2. 재생 제어
@@ -145,7 +147,7 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 |------|------|------|
 | 읽기 | 현재 위치(쪽·문장)부터 읽기 | `handlePlay()` |
 | 일시정지 | `cancel()` + 위치 저장 | `handlePause()` |
-| 재개 | 멈춘 문장부터 다시 읽기 | `handleResume()` |
+| 재개 | 멈춘 조각부터 다시 읽기 | `handleResume()` |
 | 중단 | `cancel()`, 현재 쪽의 처음으로 | `handleStop()` |
 
 - `speechSynthesis.pause()/resume()`은 쓰지 않는다 (브라우저별 동작이 불안정, iOS에서 paused 상태가 남아 다음 재생이 안 나오는 문제)
@@ -154,14 +156,14 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 > 초안 3-2의 `handlePause()`는 `if (speechSynthesis.paused) resume()`으로 조건이 반대였다. 현재 구조에서는 해당 코드가 없다.
 
 #### 3-3. 취소·오류 처리
-- **재생 세션 번호** (`S.session`): 시작·일시정지·중단 때마다 증가. `cancel()` 뒤 늦게 도착하는 지난 utterance의 `onend`/`onerror`는 무시
+- **재생 세션 번호** (`S.session`): 시작·일시정지·중단 때마다 증가. `cancel()` 뒤 늦게 도착하는 지난 utterance의 `onend`/`onerror`와 쉼 타이머는 무시. 일시정지·중단 때 쉼 타이머도 취소(`clearGap()`)
 - `hardCancel()`: 엔진이 paused 상태면 `resume()` 후 `cancel()`
 - `onerror`:
   | error | 처리 |
   |-------|------|
   | `interrupted` / `canceled` (우리가 취소하지 않은 경우: 전화 등) | 일시정지 상태로 전환 |
   | `not-allowed` (사용자 탭 없이 재생) | 일시정지 상태로 전환, "재개를 누르세요" |
-  | 그 밖의 오류 | 그 문장을 건너뜀, 연속 3회면 중단 |
+  | 그 밖의 오류 | 그 조각을 건너뜀, 연속 3회면 중단 |
 
 #### 3-4. 진행률 — `updateProgress()`
 - 문장 단위 진행률: `(쪽 인덱스 + 읽은 문장 / 쪽의 문장 수) / 쪽 수`
@@ -178,8 +180,25 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 
 ### Phase 4: UX 개선
 
-#### 4-1. 속도 조절
-- 슬라이더 0.5x ~ 2.5x (기본 1.0x), **다음 문장부터 반영** (문장이 짧으므로 사실상 바로 반영)
+#### 4-1. 음성 설정 (2026-12-05) — `voiceSection`
+첫 화면과 읽기 화면 모두에서 보이고, 값은 localStorage `pdf_settings`에 저장한다 (`loadSettings()`, `saveSettings()`). [기본값] 버튼으로 되돌림 (`resetVoiceSettings()`).
+
+| 설정 | 범위 (기본값) | 구현 |
+|------|--------------|------|
+| 한국어 음성 | 기기 음성 중 선택 (Yuna) | `refreshVoices()`, `fillVoiceSelect()` — 여성/남성/기타 묶음 |
+| 영어 음성 | 기기 음성 중 선택 (Samantha · 미국) | 지역(미국·영국·호주…) 함께 표시 |
+| 영어 문장은 영어 음성 | 켬/끔 (켬) | `detectLang()` — 한글이 없고 영어 글자가 2개 이상인 조각 = 영어 |
+| 속도 | 0.5 ~ 2.5 (1.0) | `utterance.rate` |
+| 음높이(톤) | 0.5 ~ 2.0 (1.0) | `utterance.pitch` (톤을 따로 바꾸는 속성은 없음) |
+| 쉼표 쉼 | 0 ~ 1.5초 (0.3) | 조각 사이 `setTimeout` (`scheduleNext()`) |
+| 문장 끝 쉼 | 0 ~ 2초 (0.6) | 문장부호로 끝나는 문장 뒤 |
+
+- **성별**: `getVoices()`는 성별을 주지 않으므로 Apple 음성 이름 표(`VOICE_GENDER`)로 묶는다. 표에 없는 음성은 "기타". 효과음 음성(Bells, Bad News 등)은 목록에서 뺀다
+- **기본 음성**: 저장된 음성 → Yuna/Samantha 중 가장 좋은 음질 → 해당 지역 내장 음성 순 (`chooseVoice()`)
+- **조각 나누기** (`buildUnits()`): `,` `;` 뒤에 공백이 있을 때와 `，` `、` `；`에서 나눈다 (숫자 `1,000`은 안 나눔). 쉼표 쉼이 0이면 같은 언어 조각은 다시 합쳐 한 번에 읽는다
+- **반영 시점**: 음성·속도·음높이는 다음 조각부터, 쉼표 나누기·언어 판별은 다음 문장부터 (읽는 중 조각 번호가 어긋나지 않게)
+- 음성을 바꾸면 읽는 중이 아닐 때 바로 들려준다. [미리 듣기]는 읽는 중이면 일시정지 후 한국어·영어 예문을 읽는다 (`previewVoice()`)
+- 남성·고음질 음성이 없으면 iPhone 설정 › 손쉬운 사용 › 읽기 및 말하기 › 음성에서 내려받도록 화면에 안내
 
 #### 4-2. 하이라이트 · 자동 스크롤 — `highlightSentence()`
 - 지금 읽는 문장: 노란 배경 / 이미 읽은 문장: 흐리게
@@ -192,10 +211,15 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 #### 4-4. 화면 꺼짐 방지 · 백그라운드 복귀 — `requestWakeLock()`, `onVisibilityChange()`
 - 읽는 동안 Screen Wake Lock 요청, 일시정지·중단 시 해제 (미지원·비HTTPS면 조용히 무시)
 - 화면이 가려지면 wake lock이 자동 해제되므로, 돌아왔을 때 다시 요청
-- 돌아왔을 때 음성이 끊겨 있으면 일시정지 상태로 바꾸고 "음성이 끊겨 일시정지됨 · 재개를 누르세요" 표시
+- 돌아왔을 때 음성이 끊겨 있으면 일시정지 상태로 바꾸고 "음성이 끊겨 일시정지됨 · 재개를 누르세요" 표시. 조각 사이 쉬는 중이면 그대로 둔다
+- **백그라운드·화면 잠금 중 읽기는 불가**: iOS Safari가 웹페이지의 스크립트와 음성을 멈춘다. 웹에서 우회할 방법은 찾지 못했다 (조사 보고서 §2.4). 꼭 필요하면 클라우드 TTS + 오디오 재생 또는 네이티브 앱으로 방식을 바꿔야 한다
 
 **검증 기준**:
-- [ ] 속도 변경이 다음 문장부터 반영된다
+- [ ] 음성 목록에 여성/남성 음성이 묶여 나오고, 고른 음성으로 읽는다
+- [ ] 속도·음높이 변경이 다음 조각부터 반영된다
+- [ ] 쉼표·문장 끝에서 설정한 만큼 더 쉰다
+- [ ] 영어 문장은 영어 음성으로, 한국어 문장은 한국어 음성으로 읽는다
+- [ ] 설정이 새로고침 후에도 유지된다
 - [ ] 문장을 탭하면 그 문장부터 읽는다
 - [ ] 읽는 동안 화면이 자동으로 잠기지 않는다 (HTTPS)
 - [ ] 홈 화면으로 나갔다 돌아오면 재개 버튼으로 이어 읽을 수 있다
@@ -214,6 +238,7 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 |----|----|
 | `pdf_reading_<파일명>\|<파일 크기>` | `{ fileName, pageNum, sentIdx, totalPages, time }` |
 | `pdf_last_file` | 마지막으로 읽은 파일의 위 키 |
+| `pdf_settings` | 음성 설정 (4-1). 위치 초기화로 지워지지 않음 |
 
 - 파일명 + 크기를 키로 써서 같은 이름의 다른 파일을 대부분 구분 (전체 해시는 대용량 PDF에서 비용이 커 쓰지 않음)
 - `pageNum`은 PDF 실제 쪽 번호
@@ -246,10 +271,11 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 
 ### Phase 6: 테스트 및 배포
 
-#### 6-1. 데스크톱 자동 확인 (2026-12-04 수행)
+#### 6-1. 데스크톱 자동 확인 (2026-12-04 수행, 12-05 추가)
 - Playwright로 데스크톱 Chrome과 WebKit에서 실행, 실제 음성 엔진 대신 **가짜 SpeechSynthesis**(취소된 utterance의 `onend`가 늦게 오는 iOS 동작을 흉내) 사용
-- 43개 시나리오 통과: 추출·문장 분할, 전체 읽기, 하이라이트 일치, 일시정지·재개, 재시작 후 이어 읽기, 쪽 이동 중 계속 읽기, 문장 탭, 읽는 중 다른 파일 선택, 같은 파일 재선택, 오류 PDF 4종, 위치 삭제, 콘솔 오류 없음
-- 한계: 실제 음성 엔진·iOS 정책(자동 재생, 백그라운드, Wake Lock)은 확인하지 못함 → 실기기 테스트 필요
+- 12-04 43개 시나리오: 추출·문장 분할, 전체 읽기, 하이라이트 일치, 일시정지·재개, 재시작 후 이어 읽기, 쪽 이동 중 계속 읽기, 문장 탭, 읽는 중 다른 파일 선택, 같은 파일 재선택, 오류 PDF 4종, 위치 삭제, 콘솔 오류 없음
+- 12-05 22개 추가 (총 65개 통과): 음성 목록 여성/남성 묶음·효과음 음성 제외, 음성 변경 시 미리 듣기, 설정 저장·복원·기본값, 조각 나누기(숫자 쉼표 제외), 조각별 언어, 쉼표 0.4초·문장 끝 0.8초 쉼 측정, 영어 문장 영어 음성, 쉬는 중 일시정지, 재개 시 끊긴 조각부터, 영어 음성 끄기
+- 한계: 실제 음성 엔진·iOS 정책(자동 재생, 쉼 타이머 뒤 재생, 백그라운드, Wake Lock)과 기기별 음성 목록은 확인하지 못함 → 실기기 테스트 필요
 - 테스트 스크립트는 저장소에 포함하지 않음 (임시 스크립트)
 
 #### 6-2. 실기기 테스트 (iPhone)
@@ -259,13 +285,16 @@ lib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.mjs';
 | 한국어 PDF 추출 (단어 중간 공백 없음) | [ ] | [ ] |
 | 읽기 시작 / 하이라이트 일치 | [ ] | [ ] |
 | 문장·쪽 자동 넘김이 끊기지 않음 | [ ] | [ ] |
+| 쉼표·문장 끝 쉼 뒤 이어 읽기 (타이머 뒤 재생이 차단되지 않음) | [ ] | [ ] |
+| 음성 목록: 한국어·영어 음성, 여성/남성 묶음, 내려받은 음성 표시 | [ ] | [ ] |
+| 음성·속도·음높이 변경 반영 | [ ] | [ ] |
 | 일시정지 / 재개 / 중단 | [ ] | [ ] |
 | 이어 읽기 (앱 다시 열고 같은 파일 선택) | [ ] | [ ] |
 | 읽는 동안 화면 자동 잠금 안 됨 (HTTPS) | [ ] | [ ] |
 | 홈 화면 이동 후 복귀 → 재개 | [ ] | [ ] |
 | 홈 화면에 추가한 웹앱에서 동작 | [ ] | [ ] |
 | 대용량 PDF (10MB+, 100쪽+) 메모리 안정 | [ ] | [ ] |
-| 영어 PDF (한국어 음성으로 읽힘 — 품질 확인) | [ ] | [ ] |
+| 영어 문장은 영어 음성, 한국어 문장은 한국어 음성 | [ ] | [ ] |
 
 #### 6-3. 배포
 - HTTPS 정적 호스팅 (예: GitHub Pages에서 저장소의 `pdf-reader/` 경로 공개)
@@ -294,7 +323,9 @@ mobilePDF/
 | 파일 처리 | `handlePDFFile()`, `isPDF()`, `describePDFError()` |
 | 텍스트 추출 | `loadPDFJS()`, `extractText()`, `normalizeText()`, `splitSentences()`, `chunkLong()` |
 | 표시 | `showPage()`, `renderPageDots()`, `highlightSentence()`, `updateProgress()` |
-| 음성 읽기 | `startReading()`, `speakCurrent()`, `handlePlay/Pause/Resume/Stop()`, `finishAll()` |
+| 음성 읽기 | `startReading()`, `speakCurrent()`, `scheduleNext()`, `handlePlay/Pause/Resume/Stop()`, `finishAll()` |
+| 읽기 조각 | `buildUnits()`, `detectLang()`, `gapAfter()` |
+| 음성 설정 | `loadVoices()`, `refreshVoices()`, `chooseVoice()`, `fillVoiceSelect()`, `makeUtterance()`, `previewVoice()`, `loadSettings()`, `saveSettings()`, `resetVoiceSettings()` |
 | 탐색 | `goToPage()`, `onSentenceTap()` |
 | 화면·백그라운드 | `requestWakeLock()`, `releaseWakeLock()`, `onVisibilityChange()` |
 | 이어 읽기 | `savePosition()`, `restoreSavedPosition()`, `renderLastReadHint()`, `pruneSavedPositions()` |
@@ -319,11 +350,12 @@ pdf.destroy();
 
 ### 5.2 Web Speech API (SpeechSynthesis)
 ```javascript
-const utt = new SpeechSynthesisUtterance(sentence);
-utt.lang = 'ko-KR';
-utt.voice = koreanVoice;      // getVoices()에서 lang이 'ko'로 시작하는 음성
-utt.rate = 1.0;
-utt.onend = () => { /* 다음 문장 */ };
+const utt = new SpeechSynthesisUtterance(unitText); // 조각 하나
+utt.voice = voice;            // getVoices()에서 고른 음성 (한국어 조각 = 한국어 음성, 영어 조각 = 영어 음성)
+utt.lang = voice.lang;        // 'ko-KR', 'en-US' …
+utt.rate = 1.0;               // 속도
+utt.pitch = 1.0;              // 음높이 (성별은 voice로만 바꿀 수 있음)
+utt.onend = () => { /* 쉼 뒤 다음 조각 */ };
 utt.onerror = (e) => { /* e.error: interrupted, canceled, not-allowed, ... */ };
 speechSynthesis.speak(utt);   // 첫 호출은 탭 핸들러 안에서
 
@@ -342,12 +374,12 @@ lock.release();
 
 ## 6. 개발 일정
 
-| 단계 | 내용 | 예상 기간 | 상태 (2026-12-04) |
+| 단계 | 내용 | 예상 기간 | 상태 (2026-12-05) |
 |------|------|----------|------|
 | Phase 1 | 기본 구조 | 1일 | 구현 완료 · 실기기 검증 대기 |
 | Phase 2 | PDF 텍스트 추출 | 2일 | 구현 완료 · 실기기 검증 대기 |
 | Phase 3 | 음성 읽기 | 2일 | 구현 완료 · 실기기 검증 대기 |
-| Phase 4 | UX 개선 | 2일 | 구현 완료 · 실기기 검증 대기 |
+| Phase 4 | UX 개선 (12-05 음성 설정 추가) | 2일 | 구현 완료 · 실기기 검증 대기 |
 | Phase 5 | 읽기 위치 이어 읽기 | 1일 | 구현 완료 · 실기기 검증 대기 |
 | Phase 6 | 테스트 및 배포 | 2일 | 데스크톱 확인 완료 · 실기기 테스트·배포 미진행 |
 | **합계** | | **10일** | |
@@ -365,9 +397,11 @@ lock.release();
 | 스캔된 PDF (이미지 기반) | 텍스트 추출 불가 | 안내 메시지, OCR은 범위 밖 (필요 시 서버 사이드) |
 | 대용량 PDF 메모리 부족 | 탭 강제 종료 | 100MB 이상 경고, 페이지마다 `cleanup()`, 끝나면 `destroy()` |
 | 자동 재생 정책 | 탭 없이 음성 재생 불가 | 모든 재생은 버튼·문장 탭에서 시작, 차단 시 일시정지 상태로 전환 |
-| 백그라운드·화면 잠금 | 음성 중단 | Wake Lock으로 잠금 방지, 복귀 시 재개 버튼으로 이어 읽기 |
-| 한국어 음성 부재 | 다른 언어 음성으로 읽힘 | `ko` 음성이 없으면 `lang`만 지정. 사용자가 iPhone 설정 > 손쉬운 사용 > 읽기 및 말하기 > 음성에서 한국어 음성을 설치해야 함 (앱 내 안내는 미구현) |
-| 영어 등 다른 언어 문서 | 한국어 음성으로 어색하게 읽힘 | 알려진 제약. 필요 시 문장별 언어 감지 검토 |
+| 백그라운드·화면 잠금 | 음성 중단 (웹에서 우회 불가) | Wake Lock으로 잠금 방지, 복귀 시 재개 버튼으로 이어 읽기. 백그라운드가 꼭 필요하면 클라우드 TTS + 오디오 또는 네이티브 앱 (조사 보고서 §2.4) |
+| 쉼 타이머 뒤 `speak()` 차단 | 쉼에서 읽기가 멈춤 | 차단되면 일시정지 상태로 바꾸고 "재개를 누르세요" 표시. 쉼을 0으로 하면 `onend`에서 바로 이어 읽음 (실기기 확인 필요) |
+| 원하는 음성(남성 등) 부재 | 고를 음성이 없음 | 화면에 iPhone 설정 › 손쉬운 사용 › 읽기 및 말하기 › 음성에서 내려받도록 안내. 음성이 하나도 없으면 "기기 기본 음성"으로 `lang`만 지정 |
+| 성별 표시 오류 | 여성/남성 묶음이 틀림 | Apple 음성 이름 표 기준. 표에 없는 음성은 "기타" |
+| 한글·영어 섞인 조각 | 영어 단어를 한국어 음성으로 읽음 | 알려진 제약. 영어만 있는 조각만 영어 음성 |
 | localStorage 저장 실패 | 이어 읽기 안 됨 | 저장 실패는 무시하고 읽기는 계속. 최근 30개 파일만 보관 |
 | 같은 이름·같은 크기의 다른 파일 | 위치가 섞일 수 있음 | 드문 경우로 보고 허용 (전체 해시는 대용량에서 비용 큼) |
 
@@ -385,6 +419,7 @@ lock.release();
 - [ ] 단일 HTML 파일로 HTTPS 배포
 - [ ] 모바일 Safari에서 전체 흐름 정상 동작
 - [ ] 앱을 다시 열고 같은 파일을 선택하면 지난번 읽던 문장부터 이어 읽기
+- [ ] 음성(여성/남성)·속도·음높이·쉼 설정이 반영되고 유지됨, 영어 문장은 영어 음성으로 읽음
 
 ---
 
@@ -392,5 +427,6 @@ lock.release();
 
 1. HTTPS 호스팅 (예: GitHub Pages) 설정
 2. iPhone 실기기 테스트 (§6-2 체크리스트), 결과를 작업일지에 기록
-3. 실기기 결과에 따라 보완: 음성 자동 넘김 끊김, Wake Lock 동작, 홈 화면 웹앱 동작
-4. 필요 시 검토: 텍스트 IndexedDB 저장(파일 재선택 없이 이어 읽기), 문장별 언어 감지
+3. 실기기 결과에 따라 보완: 음성 자동 넘김·쉼 뒤 이어 읽기 끊김, 음성 목록, Wake Lock 동작, 홈 화면 웹앱 동작
+4. 백그라운드 재생이 꼭 필요하면 방식 결정: 클라우드 TTS + 오디오 / 네이티브 앱 (조사 보고서 §2.4)
+5. 필요 시 검토: 텍스트 IndexedDB 저장(파일 재선택 없이 이어 읽기)
